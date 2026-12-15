@@ -14,7 +14,7 @@ canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block}
 <button id="file">load track</button><button id="mic">mic</button><button id="rec">record 8s loop</button><button id="fs">fullscreen</button><span id="fps"></span><input type="file" id="fi" accept="audio/*" hidden></div>
 <script type="module">
 import { Engine } from "./core/engine.js";
-import { Analyzer, MockAudio } from "./core/audio.js";
+import { Analyzer, MockAudio, scanTrack } from "./core/audio.js";
 import { BOARDS } from "./boards/index.js";
 const q = new URLSearchParams(location.search), cv = document.getElementById("c");
 const W = +q.get("w") || 0, H = +q.get("h") || 0;
@@ -30,7 +30,10 @@ const first = q.get("board") || BOARDS[0].id; sel.value = first; E.start(first);
 // audio sources
 let ac; const useNode = src => { ac = ac || new AudioContext(); const an = ac.createAnalyser(); src(ac).connect(an); E.audio = new Analyzer(an); };
 document.getElementById("file").onclick = () => document.getElementById("fi").click();
-document.getElementById("fi").onchange = e => { const f = e.target.files[0]; if (!f) return; const a = new Audio(URL.createObjectURL(f)); a.loop = true; a.play(); useNode(ac => { const s = ac.createMediaElementSource(a); s.connect(ac.destination); return s; }); };
+document.getElementById("fi").onchange = e => { const f = e.target.files[0]; if (!f) return; const a = new Audio(URL.createObjectURL(f)); a.loop = true; a.play(); useNode(ac => { const s = ac.createMediaElementSource(a); s.connect(ac.destination); return s; });
+  // scan the whole file once: locked tempo, phrase grid, energy arc and drops for the director (live bands still come from the analyser)
+  const an = E.audio; f.arrayBuffer().then(b => ac.decodeAudioData(b)).then(buf => { const M = scanTrack(buf); if (E.audio === an) an.setTrack(M, a); window.REEL_TRACK = M;
+    console.log(`REEL track: ${M.bpm.toFixed(1)} BPM, drops at ${M.drops.map(d => d.toFixed(1)).join(", ")} s`); }).catch(err => console.warn("track scan failed, using live analysis", err)); };
 document.getElementById("mic").onclick = async () => { const st = await navigator.mediaDevices.getUserMedia({ audio: true }); useNode(ac => ac.createMediaStreamSource(st)); };
 document.getElementById("fs").onclick = () => document.documentElement.requestFullscreen();
 document.getElementById("rec").onclick = () => recordLoop(8);

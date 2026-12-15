@@ -30,15 +30,26 @@ export class Analyzer {
     for (let k = 0; k < 18; k++) { const a = 40 * Math.pow(350, k / 18), b = 40 * Math.pow(350, (k + 1) / 18), m = this.band(a, b) * 1.6; S.spec[k] = Math.max(Math.pow(Math.min(1, m), 1.6), S.spec[k] - dt * 1.4); }
     this.fluxAvg = this.fluxAvg * .97 + fl * .03; S.flux = fl;
     const kick = fl > this.fluxAvg * 1.9 + .02 && t - this.lastKick > .22; S.kick = kick ? 1 : 0;
-    if (kick) { const iv = t - this.lastKick; if (iv > .28 && iv < 1.1) this.iv = this.iv * .85 + iv * .15; this.lastKick = t; }
+    if (kick) { let iv = t - this.lastKick; this.lastKick = t;   // fold doubled/halved intervals onto the current tempo, so the clock can't swing an octave
+      if (!this.map && iv > .2 && iv < 2.2) { while (iv > this.iv * 1.4) iv /= 2; while (iv < this.iv * .7) iv *= 2;
+        if (Math.abs(iv / this.iv - 1) < .12) this.iv = Math.min(60 / 85, Math.max(60 / 180, this.iv * .9 + iv * .1)); } }
     this.clock(t, dt, kick);
     const e = (S.sub + S.bass) * .5 * .6 + S.mid * .25 + S.high * .15, raw = this.band(20, 16000);
-    this.eSlow += (raw - this.eSlow) * dt * .6; this.eMax = Math.max(this.eSlow, this.eMax * Math.pow(.98, dt));
-    const hy = Math.min(1, this.eSlow / this.eMax); this.quiet = hy < .45 ? this.quiet + dt : Math.max(0, this.quiet - dt * .5);
+    if (this.map && this.el) return this.mapped(dt, e);
+    // live input (mic): normalise between a slow floor and a ceiling with a 30 s half-life, so the arc of a set still reads
+    this.eSlow += (raw - this.eSlow) * dt * .6; this.eMax = Math.max(this.eSlow, this.eMax * Math.pow(.5, dt / 30)); this.eLo = Math.min(this.eSlow, (this.eLo ?? this.eSlow) + (this.eMax - (this.eLo ?? 0)) * dt / 60);
+    const hy = Math.min(1, Math.max(0, (this.eSlow - this.eLo) / Math.max(1e-3, this.eMax - this.eLo))); this.quiet = hy < .45 ? this.quiet + dt : Math.max(0, this.quiet - dt * .5);
     if (S.hype < .55 && hy >= .7 && this.quiet > 4) { S.drop = 0; this.quiet = 0; } else S.drop += dt;
     S.hype = hy; S.level = e; S.t = t; return S;
   }
   // beat clock: phase-locked to kicks, free-runs through breakdowns
+  // a pre-scanned track: tempo, phrase grid, energy arc and drops come from the whole file, read at the element's playhead
+  setTrack(map, el) { this.map = map; this.el = el; this.lastBeatT = 0; }
+  mapped(dt, e) { const S = this.S, M = this.map, tt = this.el.currentTime, bf = (tt - M.t0) / M.iv, bi = Math.floor(bf);
+    S.beat = bi + M.shift; S.phase = bf - bi; S.bpm = 60 / M.iv; S.pulse = Math.exp(-S.phase * 5) * Math.min(1, .3 + S.bass * .9);
+    const h = M.hype, x = Math.min(h.length - 1, Math.max(0, tt * M.hfps)), i0 = Math.floor(x), i1 = Math.min(h.length - 1, i0 + 1); S.hype = h[i0] + (h[i1] - h[i0]) * (x - i0);
+    let d = -1; for (const q of M.drops) if (q <= tt + 1e-3) d = q; S.drop = d < 0 ? 999 : tt - d;
+    S.level = e; S.t = tt; S.track = tt; return S; }
   clock(t, dt, kick) { const S = this.S; S.bpm = 60 / this.iv;
     const ph = (t - this.lastBeatT) / this.iv;
     if (kick && ph > .5) { S.beat++; this.lastBeatT = t; } else if (ph >= 1.25) { S.beat++; this.lastBeatT += this.iv; }
@@ -59,3 +70,46 @@ export class MockAudio {
 
 // External feed (e.g. the game's detector) — pass a function returning partial AudioState fields each frame.
 export class FeedAudio { constructor(fn) { this.fn = fn; this.S = new AudioState(); } update(t) { Object.assign(this.S, this.fn(t)); this.S.t = t; return this.S; } }
+
+// Whole-track scan (runs once when a file is loaded). Returns the tempo, a beat grid aligned so the first drop lands on a
+// 16-beat phrase line, an energy arc normalised against the whole song (hype 0..1 at 10/s), and drop times in seconds.
+export function scanTrack(buf) {
+  const sr = buf.sampleRate, n = buf.length, L = buf.getChannelData(0), R = buf.numberOfChannels > 1 ? buf.getChannelData(1) : L;
+  const hop = Math.round(sr / 100), F = Math.floor(n / hop), fps = sr / hop;
+  const eAll = new Float32Array(F), eLow = new Float32Array(F), eHi = new Float32Array(F);
+  const aL = 1 - Math.exp(-2 * Math.PI * 150 / sr), aH = 1 - Math.exp(-2 * Math.PI * 3000 / sr); let l1 = 0, l2 = 0, h1 = 0;
+  for (let f = 0, i = 0; f < F; f++) { let sa = 0, sl = 0, sh = 0;
+    for (let k = 0; k < hop; k++, i++) { const x = (L[i] + R[i]) * .5; l1 += aL * (x - l1); l2 += aL * (l1 - l2); h1 += aH * (x - h1); const hi = x - h1; sa += x * x; sl += l2 * l2; sh += hi * hi; }
+    eAll[f] = Math.sqrt(sa / hop); eLow[f] = Math.sqrt(sl / hop); eHi[f] = Math.sqrt(sh / hop); }
+  // onset strength: rises in low and high band log energy over the recent past
+  const on = new Float32Array(F), lg = a => Math.log(a + 1e-4);
+  for (let f = 3; f < F; f++) { const pl = (lg(eLow[f - 1]) + lg(eLow[f - 2]) + lg(eLow[f - 3])) / 3, ph = (lg(eHi[f - 1]) + lg(eHi[f - 2]) + lg(eHi[f - 3])) / 3;
+    on[f] = Math.max(0, lg(eLow[f]) - pl) + .5 * Math.max(0, lg(eHi[f]) - ph); }
+  let m = 0; for (let f = 0; f < F; f++) m += on[f]; m /= F; for (let f = 0; f < F; f++) on[f] = Math.max(0, on[f] - m);
+  const at = x => { const i = Math.floor(x), fr = x - i; return i < 0 || i + 1 >= F ? 0 : on[i] * (1 - fr) + on[i + 1] * fr; };
+  // tempo: autocorrelation over 80..185 BPM, folded by a preference for club tempos (log-gaussian around 128)
+  const ac = bpm => { const lag = 60 * fps / bpm; let s = 0; for (let f = 0; f + lag + 1 < F; f += 2) s += on[f] * at(f + lag); return s; };
+  let best = 120, bs = -1; for (let b = 80; b <= 185; b += .5) { const sc = (ac(b) + .5 * ac(b * 2) + .25 * ac(b / 2)) * Math.exp(-Math.pow(Math.log2(b / 128), 2) / (2 * .35 * .35)); if (sc > bs) { bs = sc; best = b; } }
+  // phase + fine tempo: comb that sums onset strength on every beat of the grid
+  const comb = (bpm, t0) => { const iv = 60 * fps / bpm; let s = 0; for (let x = t0; x < F; x += iv) s += at(x); return s; };
+  let bpm = best, ph = 0; bs = -1;
+  for (let b = best - 1.5; b <= best + 1.5; b += .05) { const iv = 60 * fps / b; for (let k = 0; k < 48; k++) { const t0 = iv * k / 48, sc = comb(b, t0); if (sc > bs) { bs = sc; bpm = b; ph = t0; } } }
+  const iv = 60 / bpm, t0 = ph / fps;
+  // energy arc: 2 s window, bass-weighted, normalised between the 10th and 95th percentile of the whole song
+  const e = new Float32Array(F); for (let f = 0; f < F; f++) e[f] = eAll[f] * .6 + eLow[f] * .8;
+  const hfps = 10, H = Math.floor(F / (fps / hfps)), es = new Float32Array(H), W = Math.round(fps);
+  const cs = new Float64Array(F + 1); for (let f = 0; f < F; f++) cs[f + 1] = cs[f] + e[f];
+  for (let j = 0; j < H; j++) { const c = Math.round(j * fps / hfps), a = Math.max(0, c - W), b = Math.min(F, c + W); es[j] = (cs[b] - cs[a]) / Math.max(1, b - a); }
+  const so = Array.from(es).sort((a, b) => a - b), lo = so[Math.floor(H * .1)], hi = so[Math.floor(H * .95)];
+  const hype = new Float32Array(H); for (let j = 0; j < H; j++) hype[j] = Math.min(1, Math.max(0, (es[j] - lo) / Math.max(1e-6, hi - lo)));
+  // drops: energy after (0..4 s) jumps over the quietest stretch before it (-10..-1 s); keep the strongest, 24 s apart, snapped to a beat
+  const mean = (a, b) => { a = Math.max(0, a); b = Math.min(H, b); let s = 0; for (let j = a; j < b; j++) s += hype[j]; return b > a ? s / (b - a) : 0; };
+  const cand = []; for (let j = 20; j < H - 40; j++) { let pre = 1; for (let k = j - 100; k < j - 10; k += 10) pre = Math.min(pre, mean(k, k + 20)); const post = mean(j, j + 40), d = post - pre;
+    if (d > .35 && post > .6) cand.push([d, j]); }
+  cand.sort((a, b) => b[0] - a[0]); const drops = [];
+  for (const [d, j] of cand) { let tt = j / hfps; tt = t0 + Math.round((tt - t0) / iv) * iv; if (drops.every(q => Math.abs(q - tt) > 24)) drops.push(tt); }
+  drops.sort((a, b) => a - b);
+  // phrase alignment: the first drop (or the loudest entry) sits on beat 0 mod 16; beats before the start stay non-negative
+  const anchor = drops.length ? Math.round((drops[0] - t0) / iv) : 0, shift = ((16 - anchor % 16) % 16) + 16 * Math.ceil(Math.max(0, -anchor) / 16);
+  return { bpm, iv, t0, shift, hype, hfps, drops, dur: n / sr };
+}

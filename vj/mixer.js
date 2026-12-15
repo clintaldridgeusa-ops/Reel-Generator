@@ -9,10 +9,11 @@ export const TRANS = ["fade", "dissolve", "iris", "melt", "punch", "slices", "di
 export const BLENDS = ["screen", "multiply", "difference", "add", "overlay", "exclusion", "lighten"];
 
 const SECT = {
-  intro:     { gaps: [32, 32, 48], trans: ["fade", "dissolve", "luma", "ripple", "wipe"], dur: [3, 6], fx: .3, over: .25, fb: .35, kal: .1 },
-  build:     { gaps: [16, 16, 24, 32], trans: ["wipe", "slices", "iris", "melt", "mosaic", "dissolve", "ripple", "diff", "luma"], dur: [1.4, 3.2], fx: .65, over: .45, fb: .45, kal: .3 },
-  peak:      { gaps: [8, 8, 16, 16], trans: ["punch", "glitch", "slices", "diff", "iris", "zoom", "mosaic", "melt"], dur: [.35, 1.1], fx: 1, over: .55, fb: .55, kal: .4 },
-  breakdown: { gaps: [24, 32, 48], trans: ["fade", "luma", "ripple", "melt", "dissolve"], dur: [3, 7], fx: .35, over: .4, fb: .65, kal: .15 },
+  // gaps are in beats and always land on phrase lines (multiples of 8 or 16), so cuts fall on 2/4/8-bar boundaries
+  intro:     { gaps: [16, 16, 32], trans: ["fade", "dissolve", "luma", "ripple", "wipe"], dur: [3, 6], fx: .3, over: .25, fb: .35, kal: .1 },
+  build:     { gaps: [16, 16, 32, 8], trans: ["wipe", "slices", "iris", "melt", "mosaic", "dissolve", "ripple", "diff", "luma"], dur: [1.4, 3.2], fx: .65, over: .45, fb: .45, kal: .3 },
+  peak:      { gaps: [8, 16, 16, 8], trans: ["punch", "glitch", "slices", "diff", "iris", "zoom", "mosaic", "melt", "wipe", "dissolve", "luma"], dur: [.35, 1.6], fx: 1, over: .55, fb: .55, kal: .4 },
+  breakdown: { gaps: [16, 32, 16], trans: ["fade", "luma", "ripple", "melt", "dissolve", "wipe"], dur: [3, 7], fx: .35, over: .4, fb: .65, kal: .15 },
 };
 
 // ---------- pass 1: decks → transition → overlay → feedback (written to a ping-pong, so the next frame can feed back) ----------
@@ -61,7 +62,7 @@ void main(){ vec2 uv=vUv;
   if(uKal>0 && uv.x>.5) uv.x=1.-uv.x;                       // mirror fold (left half onto the right)
   if(uKal>1 && uv.y<.5) uv.y=1.-uv.y;                       // and top onto the bottom
   vec3 c=trans(uv);
-  if(uOvA>0.) c=mix(c,blend(c,texture(tC,uv).rgb),uOvA);
+  if(uOvA>0.){ float g=(uBlend==0||uBlend==3||uBlend==6)?1.-.8*smoothstep(.45,.85,lum(c)):1.; c=mix(c,blend(c,texture(tC,uv).rgb),uOvA*g); }   // brightening blends back off on pale frames
   if(uFb>0.){ float asp=uRes.x/uRes.y; vec2 q=(vUv-.5)*vec2(asp,1.); q=rot(uFr)*q/uFz; vec2 u=q/vec2(asp,1.)+.5;
     vec3 pv=texture(tPrev,u).rgb*.92; c=mix(c,max(c,pv),uFb*(1.-.85*smoothstep(.45,.9,lum(c)))); }   // trails: last frame a little bigger, a little turned (held back on pale frames so they don't wash white)
   o=vec4(c,1.); }`, ["hash", "noise"]);
@@ -93,34 +94,48 @@ export function createMixer(E, set, opt = {}) {
   const names = Object.keys(set.scenes), acc = (set.accents || ["#ff8a2a"]).map(h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255));
   let vj = null, rnd = Math.random, lastDrop = null, hs = 0, fxS = .3, flashAt = -9, hadDrop = false;
   const pick = (a) => a[rnd() * a.length | 0];
+  // clip rules: no mirror fold on clips with text or one-sided framing, late clips wait, busy clips never stack on each other
+  const noMirror = set.noMirror || [], minBeat = set.minBeat || {}, busy = set.busy || [];
+  // luminance of each clip (per inverted/normal), measured once from its deck; pale pairs don't get stacked, pale inversions are skipped
+  const LUM = {}, probe = document.createElement("canvas"); probe.width = 16; probe.height = 8; const pg = probe.getContext("2d", { willReadFrequently: true });
+  const measure = (c, key) => { if (LUM[key] !== undefined) return; pg.drawImage(c, 0, 0, 16, 8); const d = pg.getImageData(0, 0, 16, 8).data; let s = 0; for (let i = 0; i < d.length; i += 4) s += .299 * d[i] + .587 * d[i + 1] + .114 * d[i + 2]; LUM[key] = s / (d.length / 4) / 255; };
+  const inv = (name, v) => v % 5 === 0 && !(LUM[name + "|i"] > .72);
+  const lumOf = (name, v) => LUM[name + (inv(name, v) ? "|i" : "|n")];
+  const bags = {}; const bagPick = sect => { const X = SECT[sect]; let b = bags[sect]; if (!b || !b.length) { b = bags[sect] = X.trans.slice().sort(() => rnd() - .5); if (vj && b[b.length - 1] === vj.kind) b.unshift(b.pop()); } return b.pop(); };
   const draw = (k, name, v, P, hy, now, b, S) => { const c = cv[k], g = c.getContext("2d"); g.setTransform(res, 0, 0, res, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = "source-over"; g.shadowBlur = 0;
-    set.bind(g, v, S); g.save(); set.scenes[name](P, hy, now, b); g.restore();
-    if (v % 5 === 0) { g.globalCompositeOperation = "difference"; g.fillStyle = "#fff"; g.fillRect(0, 0, W, H); g.globalCompositeOperation = "source-over"; }   // some versions come out inverted
-    gx.upload(tex[k], c); };
+    set.bind(g, v, S); g.save(); set.scenes[name](P, hy, now, b); g.restore(); const iv = inv(name, v);
+    if (iv) { g.globalCompositeOperation = "difference"; g.fillStyle = "#fff"; g.fillRect(0, 0, W, H); g.globalCompositeOperation = "source-over"; }   // some versions come out inverted
+    measure(c, name + (iv ? "|i" : "|n")); gx.upload(tex[k], c); };
   const section = S => { const sinceDrop = S.drop * (S.bpm || 120) / 60;
     if (hadDrop && sinceDrop < 32 && hs > .5) return "peak"; if (hs > .7) return "peak"; if (hs > .4) return "build"; return hadDrop ? "breakdown" : "intro"; };
-  const choose = hot => { const pool = names.filter(k => !vj.recent.includes(k) && k !== vj.over), p2 = hot ? pool.filter(k => set.hot.includes(k)) : pool, L = p2.length ? p2 : pool;
+  const choose = (hot, S) => { const pool = names.filter(k => !vj.recent.includes(k) && k !== vj.over && k !== vj.cur && k !== vj.nxt && (S ? S.beat >= (minBeat[k] || 0) : true)), p2 = hot ? pool.filter(k => set.hot.includes(k)) : pool, L = p2.length ? p2 : pool;
     if (set.weight) { const w = L.map(set.weight), tot = w.reduce((a, c) => a + c, 0); let r = rnd() * tot; for (let i = 0; i < L.length; i++) { r -= w[i]; if (r <= 0) return L[i]; } } return pick(L); };
   function go(t, S, hot, kind, dur) {
     const X = SECT[vj.sect]; if (vj.nxt) { vj.cur = vj.nxt; vj.cv = vj.nv; vj.nxt = null; }
-    const n = choose(hot); vj.nxt = n; vj.nv = 1 + (rnd() * 1e6 | 0); vj.t0 = t; vj.kind = kind || pick(X.trans); vj.seed = rnd() * 100;
+    const n = choose(hot, S); vj.nxt = n; vj.nv = 1 + (rnd() * 1e6 | 0); vj.t0 = t; vj.kind = kind || bagPick(vj.sect); vj.seed = rnd() * 100;
     vj.dur = dur || X.dur[0] + rnd() * (X.dur[1] - X.dur[0]); vj.recent.push(n); if (vj.recent.length > Math.min(4, names.length - 2)) vj.recent.shift();
-    vj.fb = rnd() < X.fb ? .45 + rnd() * .4 : 0; vj.fz = 1.008 + rnd() * .035; vj.fr = (rnd() - .5) * .03; vj.kal = rnd() < X.kal ? 1 + (rnd() * 2 | 0) : 0;
-    vj.acc = pick(acc); vj.hue = vj.sect === "peak" && rnd() < .35 ? (rnd() - .5) * 1.2 : 0;
-    if (rnd() < X.over) { vj.over = null; vj.over = choose(false); vj.ov = 1 + (rnd() * 1e6 | 0); vj.om = BLENDS.indexOf(pick(set.blends || BLENDS)); vj.overTo = S.beat + 8 + (rnd() * 3 | 0) * 8; }
+    fxRoll(X, n); vj.acc = pick(acc);
+    vj.over = null; if (rnd() < X.over && !busy.includes(n)) { const op = names.filter(k => k !== n && k !== vj.cur && !busy.includes(k) && S.beat >= (minBeat[k] || 0)), o = op.length ? pick(op) : null; if (o) { vj.over = o; vj.ov = 1 + (rnd() * 1e6 | 0); vj.om = BLENDS.indexOf(pick(set.blends || BLENDS)); vj.overTo = S.beat + 8 + (rnd() * 3 | 0) * 8; } }
   }
+  // feedback, mirror and hue get re-rolled on cuts and on phrase lines in between, so long holds still move
+  function fxRoll(X, n) { vj.fb = rnd() < X.fb ? .45 + rnd() * .4 : 0; vj.fz = 1.008 + rnd() * .035; vj.fr = (rnd() - .5) * .03;
+    vj.kal = rnd() < X.kal && !noMirror.includes(n) ? 1 + (rnd() * 2 | 0) : 0; vj.hue = vj.sect === "peak" && rnd() < .35 ? (rnd() - .5) * 1.2 : 0; }
+  const nextAt = (beat, gap) => { const u = gap >= 16 ? 16 : 8; return Math.ceil((beat + gap) / u) * u; };
   function reset(S) { rnd = rngOf((Math.floor(S.beat / 8) * 2654435761) >>> 0 || 7); const first = S.beat < 16 ? set.first : pick(names);
-    vj = { cur: first, cv: 1, nxt: null, nv: 0, t0: 0, dur: 1, kind: "fade", seed: 0, at: S.beat + 16 + (rnd() * 3 | 0) * 8, recent: [first], fb: 0, fz: 1.02, fr: 0, kal: 0, over: null, ov: 0, om: 0, overTo: 0, acc: acc[0], hue: 0, sect: "intro" };
-    lastDrop = S.drop; hs = S.hype; hadDrop = S.beat > 64; }
+    vj = { cur: first, cv: 1, nxt: null, nv: 0, t0: 0, dur: 1, kind: "fade", seed: 0, at: Math.ceil((S.beat + 4) / 8) * 8, recent: [first], fxAt: 0, fb: 0, fz: 1.02, fr: 0, kal: 0, over: null, ov: 0, om: 0, overTo: 0, acc: acc[0], hue: 0, sect: "intro" };
+    lastDrop = S.drop; hs = S.hype; hadDrop = S.drop < 900 && S.beat > 64; vj.fxAt = nextAt(S.beat, 16); }
   const api = {
     progs: [pM, pF], get state() { return vj; },
     frame(ctx, out) {
       const { t, dt, S, c } = ctx; if (!vj) reset(S);
       hs += (S.hype - hs) * Math.min(1, dt * 1.5); vj.sect = section(S); const X = SECT[vj.sect]; fxS += (X.fx - fxS) * Math.min(1, dt * .8);
-      const dropped = S.drop < lastDrop - .5; lastDrop = S.drop;
-      if (dropped) { hadDrop = true; vj.sect = "peak"; go(t, S, true, pick(["punch", "glitch", "slices", "iris", "zoom"]), .25 + rnd() * .3); vj.fb = .7; vj.at = S.beat + 32; flashAt = t; }
+      const dropped = S.drop < lastDrop - .5; lastDrop = S.drop; if (S.drop > 900) hadDrop = false;   // a looping track starts its arc again
+      if (dropped) { hadDrop = true; vj.sect = "peak"; go(t, S, true, pick(["punch", "glitch", "zoom", "iris"]), .2 + rnd() * .25); vj.fb = .7; vj.at = nextAt(S.beat, 16); flashAt = t; }
       if (vj.over && S.beat >= vj.overTo) vj.over = null;
-      if (S.beat >= vj.at && !vj.nxt) { go(t, S, vj.sect === "peak" && rnd() < .5); vj.at = S.beat + pick(X.gaps); }
+      if (S.beat >= vj.at && !vj.nxt) { go(t, S, vj.sect === "peak" && rnd() < .5); vj.at = nextAt(S.beat, pick(X.gaps)); vj.fxAt = nextAt(S.beat, 16); }
+      else if (S.beat >= vj.fxAt) { if (rnd() < .5) fxRoll(X, vj.cur); vj.fxAt = nextAt(S.beat, 16); }
+      if (vj.over) { const a = lumOf(vj.cur, vj.cv), o = lumOf(vj.over, vj.ov); if (a > .55 && o > .55) vj.over = null; }   // two pale layers stacked = mush
+      if (noMirror.includes(vj.cur) || (vj.nxt && noMirror.includes(vj.nxt))) vj.kal = 0;
       if (opt.force && set.scenes[opt.force()]) { vj.cur = opt.force(); vj.nxt = null; vj.over = null; }
       const P = S.pulse, hy = S.hype, b = S.bass, now = t;
       draw("A", vj.cur, vj.cv, P, hy, now, b, S); let k = 1;
@@ -131,8 +146,8 @@ export function createMixer(E, set, opt = {}) {
       pp.swap(); if (vj.nxt && k >= 1) { vj.cur = vj.nxt; vj.cv = vj.nv; vj.nxt = null; }
       const hard = P > .85 && hy > .6, gseed = Math.floor(t * 30);
       gx.pass(pF, out, { ...c, tSrc: pp.read.tex, uFx: fxS, uZoom: .03 * P * fxS * hy, uSplit: (.0015 + .006 * P * hy) * fxS, uGhost: P > .7 && hy > .5 ? P * fxS : 0,
-        uGlitch: hard ? hy * fxS : 0, uGSeed: gseed, uHue: vj.hue * fxS * (.5 + .5 * Math.sin(t * .4)), uStrobe: (P > .9 && hy > .78 && S.beat % 2 === 0 && vj.sect === "peak") ? .12 * fxS : 0,
-        uFlash: Math.max(0, 1 - (t - flashAt) / .35) * .55, uDim: hy < .5 ? (.5 - hy) * .9 * (opt.dim ?? 1) : 0, uScan: .14, uLines: H });
+        uGlitch: hard ? hy * fxS : 0, uGSeed: gseed, uHue: vj.hue * fxS * (.5 + .5 * Math.sin(t * .4)), uStrobe: (P > .9 && hy > .78 && S.beat % 2 === 0 && vj.sect === "peak" && !(lumOf(vj.cur, vj.cv) > .6)) ? .12 * fxS : 0,
+        uFlash: Math.max(0, 1 - (t - flashAt) / .35) * (lumOf(vj.cur, vj.cv) > .6 ? .2 : .55), uDim: hy < .5 ? (.5 - hy) * .9 * (opt.dim ?? 1) : 0, uScan: .14, uLines: H });
       return out; },
   };
   return api;

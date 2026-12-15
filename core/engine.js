@@ -21,7 +21,7 @@ export class Engine {
   // boards that need a fixed composition declare `aspect`; the engine letterboxes them instead of cropping
   size() { let cw = this.canvas.width, ch = this.canvas.height; const asp = this.cur && this.defs[this.cur].aspect;
     if (asp && Math.abs(cw / ch - asp) > .01) { const vw = Math.min(cw, Math.round(ch * asp)), vh = Math.round(vw / asp); this.gx.vp = [(cw - vw) >> 1, (ch - vh) >> 1, vw, vh]; cw = vw; ch = vh; } else this.gx.vp = null;
-    const w = Math.round(cw * this.scale), h = Math.round(ch * this.scale);
+    const sc = (this.cur && this.defs[this.cur].scale) || this.scale, w = Math.round(cw * sc), h = Math.round(ch * sc);   // mixer boards pin their scale: the GPU work is light, the clips are drawn on the CPU
     if (this.gx.vp && (this.type.width !== cw || this.type.height !== ch)) this.w = 0;
     if (w === this.w && h === this.h) return; this.w = w; this.h = h; [this.A, this.B, this.C].forEach(t => t && t.dispose());
     this.A = this.gx.target(w, h); this.B = this.gx.target(w, h); this.C = this.gx.target(w, h); for (const k in this.live) this.live[k].resize && this.live[k].resize(w, h);
@@ -38,7 +38,9 @@ export class Engine {
     this.lastWall = wall; this.frameN++;
     // dynamic resolution: hold ~60fps by scaling the scene buffers (post stays full-res)
     this.dtAvg = this.dtAvg * .94 + dt * 1000 * .06;
-    if (!this.fixedScale && !this.loop && this.frameN % 40 === 0) { const s = this.dtAvg > 22 ? this.scale * .88 : this.dtAvg < 15.5 ? this.scale * 1.05 : this.scale; this.scale = Math.min(this.maxScale, Math.max(this.minScale, s)); }
+    // the display's own frame time is the floor dt can reach (16.7 ms at 60 Hz, 6.9 at 144): learn it, then grow while within 10% of it
+    this.refMs = Math.min((this.refMs || 16.7) + .0002, Math.max(6, this.dtAvg));
+    if (!this.fixedScale && !this.loop && this.frameN % 40 === 0) { const s = this.dtAvg > this.refMs * 1.3 ? this.scale * .9 : this.dtAvg <= this.refMs * 1.1 ? this.scale * 1.05 : this.scale; this.scale = Math.min(this.maxScale, Math.max(this.minScale, s)); }
     this.size();
     const S = this.audio.update(this.t, dt), c = this.common(S);
     if (!this.cur || !this.ready(this.cur)) return false;
