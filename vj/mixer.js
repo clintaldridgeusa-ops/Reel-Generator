@@ -160,6 +160,11 @@ export function createMixer(E, set, opt = {}) {
       const onFav = dropped && (set.dropStay || set.dropFavs || []).find(k => k === vj.nxt || k === vj.cur);   // a drop clip already up: the drop lands on it, no cut away
       if (onFav) { vj.forceNext = null; hadDrop = true; vj.lastCut = S.beat; vj.sect = "peak"; vj.cur = onFav; if (vj.nxt === onFav) vj.cv = vj.nv; vj.nxt = null; vj.over = null; vj.kal = 0; vj.fb = .5; vj.at = nextAt(S.beat, 8); flashAt = t; }
       else if (dropped) { hadDrop = true; vj.lastCut = S.beat; vj.sect = "peak"; go(t, S, true, pick(["punch", "glitch", "zoom", "iris"]), .2 + rnd() * .25); vj.fb = .7; vj.at = nextAt(S.beat, 16); flashAt = t; }
+      // set.follow: a one-shot that leads somewhere (the heart dive ends in the pipe maze) plays out in full, then hands over to its follower
+      if (vj.cur !== vj.curK) { vj.curK = vj.cur; vj.curB = S.beat; }
+      const fol = set.follow && set.follow[vj.cur];
+      if (fol && !vj.nxt) { if (S.beat - vj.curB < fol.after) vj.at = Math.max(vj.at, vj.curB + fol.after + 1);
+        else if ((!gpu.clips[fol.next] || gpu.ok(fol.next))) { vj.forceNext = fol.next; go(t, S, false, fol.trans || "fade", fol.dur ?? .35); vj.lastCut = S.beat; vj.at = nextAt(S.beat, 16); } }
       if (vj.over && S.beat >= vj.overTo) vj.over = null;
       const dropSoon = (S.nextDrop ?? 999) * (S.bpm || 120) / 60 < 8;   // the drop gets the cut: don't spend one just before it
       const toDrop = (S.nextDrop ?? 999) * (S.bpm || 120) / 60, held = S.beat - (vj.lastCut ?? S.beat);
