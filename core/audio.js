@@ -3,7 +3,7 @@
 // Output (AudioState): sub, bass, mid, high (0..1, auto-gained), level, kick (0/1 this frame), pulse (decays after kick),
 // beat (count), phase (0..1 within beat), bpm, hype (slow energy vs. recent max), drop (seconds since last drop), flux.
 export class AudioState {
-  constructor() { Object.assign(this, { sub: 0, bass: 0, mid: 0, high: 0, level: 0, kick: 0, pulse: 0, beat: 0, phase: 0, bpm: 120, hype: 0, drop: 99, flux: 0, t: 0 }); this.spec = new Float32Array(18); } // spec: 18 log bands 40 Hz..14 kHz, 0..1, fast attack / slow fall
+  constructor() { Object.assign(this, { sub: 0, bass: 0, mid: 0, high: 0, level: 0, kick: 0, pulse: 0, beat: 0, phase: 0, bpm: 120, hype: 0, drop: 99, flux: 0, t: 0, note: 0, noteP: 0, noteK: "", noteA: 0, noteIn: 99, tease: 0, snare: 0, snareP: 0, hat: 0, hatP: 0 }); this.spec = new Float32Array(18); } // spec: 18 log bands 40 Hz..14 kHz, 0..1, fast attack / slow fall
   uniforms() { return { uAud: [this.sub, this.bass, this.mid, this.high], uBeat: [this.beat, this.phase, this.pulse, this.hype], uDrop: this.drop }; }
 }
 
@@ -29,6 +29,13 @@ export class Analyzer {
     for (let i = 0; i < n; i++) this.prev[i] = this.fq[i] / 255;
     for (let k = 0; k < 18; k++) { const a = 40 * Math.pow(350, k / 18), b = 40 * Math.pow(350, (k + 1) / 18), m = this.band(a, b) * 1.6; S.spec[k] = Math.max(Math.pow(Math.min(1, m), 1.6), S.spec[k] - dt * 1.4); }
     this.fluxAvg = this.fluxAvg * .97 + fl * .03; S.flux = fl;
+    // snare and hat: spectral flux in 1.5–4 kHz and 7–14 kHz against their own running average (decaying envelopes snareP / hatP)
+    const bf = (a, b) => { const i0 = Math.floor(a / (sr / 2) * n), i1 = Math.ceil(b / (sr / 2) * n); let x = 0; for (let i = i0; i <= i1; i++) x += Math.max(0, this.fq[i] / 255 - (this.pv2 ? this.pv2[i] : 0)); return x / (i1 - i0 + 1); };
+    const fs = bf(1500, 4000), fh = bf(7000, 14000); this.pv2 = Float32Array.from(this.fq, v => v / 255);
+    this.sA = (this.sA ?? fs) * .96 + fs * .04; this.hA = (this.hA ?? fh) * .95 + fh * .05;
+    S.snare = fs > this.sA * 2.2 + .012 && t - (this.lastSn ?? -1) > .15 ? 1 : 0; if (S.snare) this.lastSn = t;
+    S.hat = fh > this.hA * 2 + .008 && t - (this.lastHt ?? -1) > .07 ? 1 : 0; if (S.hat) this.lastHt = t;
+    S.snareP = S.snare ? 1 : S.snareP * Math.exp(-dt * 6); S.hatP = S.hat ? 1 : S.hatP * Math.exp(-dt * 14);
     const kick = fl > this.fluxAvg * 1.9 + .02 && t - this.lastKick > .22; S.kick = kick ? 1 : 0;
     if (kick) { let iv = t - this.lastKick; this.lastKick = t;   // fold doubled/halved intervals onto the current tempo, so the clock can't swing an octave
       if (!this.map && iv > .2 && iv < 2.2) { while (iv > this.iv * 1.4) iv /= 2; while (iv < this.iv * .7) iv *= 2;
@@ -49,6 +56,12 @@ export class Analyzer {
     S.beat = bi + M.shift; S.phase = bf - bi; S.bpm = 60 / M.iv; S.pulse = Math.exp(-S.phase * 5) * Math.min(1, .3 + S.bass * .9);
     const h = M.hype, x = Math.min(h.length - 1, Math.max(0, tt * M.hfps)), i0 = Math.floor(x), i1 = Math.min(h.length - 1, i0 + 1); S.hype = h[i0] + (h[i1] - h[i0]) * (x - i0);
     let d = -1, nx = 999; for (const q of M.drops) { if (q <= tt + 1e-3) d = q; else nx = Math.min(nx, q - tt); } S.drop = d < 0 ? 999 : tt - d; S.nextDrop = nx;
+    // bass voice (scanTrack notes): note = envelope that swells for the whole held note, noteP = progress through it, noteK = kind,
+    // noteIn = seconds to the next blah/tease (lets clips inhale on a setup), tease = decays after a setup that cut short
+    let cur = null, nn = 99, lt = null; for (const q of M.notes || []) { if (q.t <= tt && tt < q.t + q.d + .35) cur = q; if (q.t > tt && (q.k === "blah" || q.k === "tease")) { nn = Math.min(nn, q.t - tt); } if (q.k === "tease" && q.t + q.d <= tt) lt = q; }
+    if (cur) { const u = tt - cur.t; S.noteK = cur.k; S.noteA = cur.a; S.noteP = Math.min(1, u / cur.d); S.note = u < cur.d ? Math.min(1, u / .06) * (.55 + .45 * S.noteP) : Math.max(0, 1 - (u - cur.d) / .35); }
+    else { S.note = 0; S.noteP = 0; S.noteK = ""; S.noteA = 0; }
+    S.noteIn = nn; S.tease = lt ? Math.max(0, 1 - (tt - lt.t - lt.d) / 1.2) : 0;
     S.level = e; S.t = tt; S.track = tt; return S; }
   clock(t, dt, kick) { const S = this.S; S.bpm = 60 / this.iv;
     const ph = (t - this.lastBeatT) / this.iv;
@@ -73,7 +86,7 @@ export class FeedAudio { constructor(fn) { this.fn = fn; this.S = new AudioState
 
 // Whole-track scan (runs once when a file is loaded). Returns the tempo, a beat grid aligned so the first drop lands on a
 // 16-beat phrase line, an energy arc normalised against the whole song (hype 0..1 at 10/s), and drop times in seconds.
-export const SCAN_VERSION = 5;   // logged by the player, so a review can tell which scanner a browser actually ran
+export const SCAN_VERSION = 6;   // logged by the player, so a review can tell which scanner a browser actually ran
 export function scanTrack(buf) {
   const sr = buf.sampleRate, n = buf.length, L = buf.getChannelData(0), R = buf.numberOfChannels > 1 ? buf.getChannelData(1) : L;
   const hop = Math.round(sr / 100), F = Math.floor(n / hop), fps = sr / hop;
@@ -123,5 +136,19 @@ export function scanTrack(buf) {
   drops.sort((a, b) => a - b);
   // phrase alignment: the first drop (or the loudest entry) sits on beat 0 mod 16; beats before the start stay non-negative
   const anchor = drops.length ? Math.round((drops[0] - t0) / iv) : 0, shift = ((16 - anchor % 16) % 16) + 16 * Math.ceil(Math.max(0, -anchor) / 16);
-  return { bpm, iv, t0, shift, hype, hfps, drops, dur: n / sr };
+  return { bpm, iv, t0, shift, hype, hfps, drops, dur: n / sr, notes: bassNotes(eLow, fps) };
+}
+// Bass voice: notes rise out of a dip in the low band (80 ms smoothed) and last while they hold above 45% of their peak.
+// Kinds: in a quiet stretch (peak < 40% of the song's loudest bass) a held note (≥ .9 s) is a "blah", a short one a "tease"
+// (a setup that cuts off); in the full sections held notes are "hold" and short ones "bum".
+export function bassNotes(eLow, fps) {
+  const F = eLow.length, sm = new Float32Array(F), r = Math.round(fps * .04); let gmax = 1e-6;
+  for (let f = 0; f < F; f++) { let s = 0, c = 0; for (let k = -r; k <= r; k++) if (f + k >= 0 && f + k < F) { s += eLow[f + k]; c++; } sm[f] = s / c; gmax = Math.max(gmax, sm[f]); }
+  const out = [], back = Math.round(fps * .3);
+  for (let f = back; f < F - 10; f++) { if (sm[f] < gmax * .08) continue; let pre = 1e9; for (let k = f - back; k < f; k++) pre = Math.min(pre, sm[k]);
+    if (!(sm[f] > pre * 2.5 && sm[f] - sm[f - 3] > gmax * .02)) continue;
+    let pk = sm[f], g = f; while (g < F - 1 && g < f + fps * .4 && sm[g + 1] >= sm[g] * .98) { g++; pk = Math.max(pk, sm[g]); }
+    let e = g; while (e < F - 1 && sm[e] > pk * .45) e++;
+    const d = (e - f) / fps, a = pk / gmax, solo = a < .4; if (d < .25) { f = e; continue; } out.push({ t: f / fps, d, a, k: solo ? (d >= .9 ? "blah" : "tease") : (d >= .9 ? "hold" : "bum") }); f = e; }
+  return out;
 }

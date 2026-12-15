@@ -81,10 +81,10 @@ void main(){ vec2 uv=vUv;
   o=vec4(c,1.); }`, ["hash", "noise"]);
 
 // ---------- pass 2: the FX rack, at screen resolution ----------
-const FX = build(`uniform sampler2D tSrc; uniform vec2 uShake; uniform float uInv; uniform float uFx, uZoom, uSplit, uGhost, uGlitch, uGSeed, uHue, uStrobe, uFlash, uDim, uScan, uLines, uDuo, uPost, uGrain; uniform vec3 uDuoA, uDuoB;
+const FX = build(`uniform sampler2D tSrc; uniform vec2 uShake; uniform float uInv; uniform float uRot; uniform float uFx, uZoom, uSplit, uGhost, uGlitch, uGSeed, uHue, uStrobe, uFlash, uDim, uScan, uLines, uDuo, uPost, uGrain; uniform vec3 uDuoA, uDuoB;
 vec3 hue(vec3 c, float a){ vec3 y=mat3(.299,.596,.211,.587,-.274,-.523,.114,-.322,.312)*c; float h=atan(y.z,y.y)+a, ch=length(y.yz);
   return mat3(1.,1.,1.,.956,-.272,-1.106,.621,-.647,1.703)*vec3(y.x,ch*cos(h),ch*sin(h)); }
-void main(){ vec2 uv=(vUv-.5)*(1.-uZoom)+.5+uShake;
+void main(){ vec2 uv=(vUv-.5)*(1.-uZoom); uv.x*=uRes.x/uRes.y; uv=rot(uRot)*uv; uv.x/=uRes.x/uRes.y; uv+=.5+uShake;
   if(uGlitch>0.){ float bd=floor(uv.y*uLines/6.), h=h21(vec2(bd,uGSeed)); if(h<.22) uv.x+=(h21(vec2(bd*3.1,uGSeed+1.))-.5)*.14*uGlitch; }
   vec2 s=vec2(uSplit,0.);
   vec3 c=vec3(texture(tSrc,uv+s).r, texture(tSrc,uv).g, texture(tSrc,uv-s).b);
@@ -193,13 +193,24 @@ export function createMixer(E, set, opt = {}) {
       const clA = clean.includes(vj.cur) ? 1 : 0, clB = vj.nxt ? (clean.includes(vj.nxt) ? 1 : 0) : clA, cl = clA + (clB - clA) * (vj.nxt ? k : 0), dirty = 1 - cl;   // HD clips skip the screen-wall FX
       // hit boards (set.hit): the bass shakes the wall, the kick punches in, the bar line inverts at the peak, the breaks go near black and
       // the last two beats before a drop are a held breath of darkness
-      let hitDim = -1, shake = [0, 0], zoomX = 0, invX = 0;
+      let hitDim = -1, shake = [0, 0], zoomX = 0, invX = 0, rotX = 0;
       if (set.hit) { const dropE = S.drop < 900 ? Math.max(0, 1 - S.drop / .6) : 0, sh = (S.bass * S.bass * (.3 + hy) * .012 * P + dropE * .02) * fxS;
         shake = [(rnd() - .5) * sh, (rnd() - .5) * sh * .6]; zoomX = (.05 * P * hy + .08 * dropE) * fxS;
         invX = vj.sect === "peak" && S.beat % 8 === 0 && S.phase < .07 && !(lumOf(vj.cur, vj.cv) > .55) ? 1 : 0;
         if (toDrop > 0 && toDrop < 2) hitDim = .97 * Math.min(1, (2 - toDrop) * 5);
-        else if (hy < .5) hitDim = Math.min(vj.sect === "intro" ? .3 : .62, (.5 - hy) * 1.6); }
-      gx.pass(pF, out, { ...c, tSrc: pp.read.tex, uFx: fxS, uZoom: .03 * P * fxS * hy + zoomX, uShake: shake, uInv: invX, uSplit: (.0015 + .006 * P * hy) * fxS * dirty, uGhost: P > .7 && hy > .5 ? P * fxS * dirty : 0, uGrain: .11 - .08 * cl,
+        else if (hy < .5) hitDim = Math.min(vj.sect === "intro" ? .3 : .62, (.5 - hy) * 1.6);
+        // bass voice (scanned notes): a blah swells and turns the wall for exactly as long as it's held (direction flips each note),
+        // full-section bar notes breathe, short bums punch; the wall inhales (pulls back, darkens) just before a blah or tease,
+        // and a tease (setup that cuts off) snaps back with a damped wobble
+        if (S.noteK && S.noteK !== vj.nK0) { vj.nDir = -(vj.nDir || 1); } vj.nK0 = S.note > 0 ? S.noteK : "";
+        const nt = S.note || 0, nd = vj.nDir || 1;
+        if (S.noteK === "blah") { zoomX += .08 * nt * fxS; rotX = nd * .06 * nt * (S.noteP || 0) * fxS; if (hitDim >= 0) hitDim *= 1 - .8 * nt; }
+        else if (S.noteK === "hold") { zoomX += .022 * nt * fxS; rotX = nd * .012 * nt * fxS; }
+        else if (S.noteK === "bum" || S.noteK === "tease") zoomX += .03 * nt * fxS;
+        if (S.noteIn < .45) { const inh = 1 - S.noteIn / .45; zoomX -= .045 * inh * fxS; hitDim = Math.max(hitDim, .35 * inh); }
+        if (S.tease > 0) { const u = 1 - S.tease; zoomX += .05 * S.tease * Math.sin(u * 22) * fxS; rotX += nd * .02 * S.tease * Math.sin(u * 17) * fxS; }
+        if (S.snareP > .5) shake = [shake[0] + (rnd() - .5) * .006 * S.snareP * hy * fxS, shake[1]]; }
+      gx.pass(pF, out, { ...c, tSrc: pp.read.tex, uFx: fxS, uZoom: .03 * P * fxS * hy + zoomX, uShake: shake, uInv: invX, uRot: rotX, uSplit: (.0015 + .006 * P * hy) * fxS * dirty, uGhost: P > .7 && hy > .5 ? P * fxS * dirty : 0, uGrain: .11 - .08 * cl,
         uGlitch: hard ? hy * fxS * dirty : 0, uGSeed: gseed, uHue: vj.hue * fxS * dirty * (.5 + .5 * Math.sin(t * .4)), uStrobe: (P > .9 && hy > .78 && S.beat % 2 === 0 && vj.sect === "peak" && !(lumOf(vj.cur, vj.cv) > .6)) ? .12 * fxS : 0,
         uFlash: Math.max(0, 1 - (t - flashAt) / .35) * ((gpu.clips[vj.cur] || (vj.nxt && gpu.clips[vj.nxt])) ? .18 : 1) * (Math.max(lumOf(vj.cur, vj.cv) || 0, vj.nxt ? lumOf(vj.nxt, vj.nv) || 0 : 0) > .5 ? .1 : .55), uDuo: (vj.duo || 0) * fxS * dirty, uDuoA: vj.duoA || [0, 0, 0], uDuoB: vj.duoB || [1, 1, 1], uPost: (vj.post || 0) * fxS * dirty, uDim: hitDim >= 0 ? hitDim : hy < .5 ? Math.min(vj.sect === "intro" ? .14 : .3, (.5 - hy) * .9) * (opt.dim ?? 1) : 0, uScan: .14 * dirty, uLines: H });
       return out; },
