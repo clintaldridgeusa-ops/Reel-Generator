@@ -13,6 +13,9 @@ BPM, FPS = 140.0, 30
 ARGV = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else sys.argv[1:]   # works under `blender -b -P render_loops.py -- ...` too
 args = [a for a in ARGV if not a.startswith("--")]; PREVIEW = "--preview" in ARGV; GPU = "--gpu" in ARGV
 RES = (480, 216) if PREVIEW else (1920, 864); SAMPLES = 12 if PREVIEW else 160
+for a in ARGV:
+    if a.startswith("--res="): RES = tuple(int(x) for x in a[6:].split("x"))
+    if a.startswith("--spp="): SAMPLES = int(a[6:])
 RED = (1.0, 0.035, 0.015, 1)
 
 # ---------- materials ----------
@@ -55,6 +58,27 @@ def materials():
             ns = N.new("ShaderNodeTexNoise"); ns.inputs["Scale"].default_value = 30; L.new(tc.outputs["Object"], ns.inputs["Vector"])
             bu2 = N.new("ShaderNodeBump"); bu2.inputs["Strength"].default_value = .2; L.new(ns.outputs["Fac"], bu2.inputs["Height"]); L.new(bu2.outputs["Normal"], bu.inputs["Normal"])
             L.new(bu.outputs["Normal"], b.inputs["Normal"])
+        elif n == "h_heart2":   # wet muscle: deep red, subsurface, clear coat; fibres and fine bumps; veins glowing under the surface
+            setp(b, Base=(.2, .008, .01, 1), Rough=.3, SSS=.7, SSSr=(1, .15, .08), Coat=1, **{"Coat Roughness": .04}, Emis=RED, EmisS=1.0)
+            N, L = nodes(m); tc = N.new("ShaderNodeTexCoord"); vo = N.new("ShaderNodeTexVoronoi"); vo.feature = "DISTANCE_TO_EDGE"; vo.inputs["Scale"].default_value = 5.5
+            wn = N.new("ShaderNodeTexNoise"); wn.inputs["Scale"].default_value = 3; wn.inputs["Detail"].default_value = 8
+            wm = N.new("ShaderNodeVectorMath"); wm.operation = "MULTIPLY_ADD"; wm.inputs[1].default_value = (.5, .5, .5)
+            L.new(tc.outputs["Object"], wn.inputs["Vector"]); L.new(wn.outputs["Color"], wm.inputs[0]); L.new(tc.outputs["Object"], wm.inputs[2]); L.new(wm.outputs["Vector"], vo.inputs["Vector"])
+            ramp = N.new("ShaderNodeValToRGB"); ramp.color_ramp.elements[0].position = 0; ramp.color_ramp.elements[1].position = .014
+            ramp.color_ramp.elements[0].color = (1, 1, 1, 1); ramp.color_ramp.elements[1].color = (0, 0, 0, 1); L.new(vo.outputs["Distance"], ramp.inputs["Fac"])
+            mk = N.new("ShaderNodeTexNoise"); mk.inputs["Scale"].default_value = 2.2; L.new(tc.outputs["Object"], mk.inputs["Vector"])
+            mr = N.new("ShaderNodeMapRange"); mr.inputs["From Min"].default_value = .48; mr.inputs["From Max"].default_value = .6; L.new(mk.outputs["Fac"], mr.inputs["Value"])
+            vm = N.new("ShaderNodeMath"); vm.operation = "MULTIPLY"; L.new(ramp.outputs["Color"], vm.inputs[0]); L.new(mr.outputs["Result"], vm.inputs[1])   # only some cell edges: branching runs, not a crackle
+            mix = N.new("ShaderNodeMix"); mix.data_type = "RGBA"; mix.inputs["A"].default_value = (.01, 0, 0, 1); mix.inputs["B"].default_value = RED
+            L.new(vm.outputs[0], mix.inputs["Factor"]); L.new(mix.outputs["Result"], b.inputs["Emission Color"])
+            fib = N.new("ShaderNodeTexWave"); fib.wave_type = "BANDS"; fib.bands_direction = "Z"; fib.inputs["Scale"].default_value = 18; fib.inputs["Distortion"].default_value = 6
+            L.new(tc.outputs["Object"], fib.inputs["Vector"]); ns = N.new("ShaderNodeTexNoise"); ns.inputs["Scale"].default_value = 60; L.new(tc.outputs["Object"], ns.inputs["Vector"])
+            add = N.new("ShaderNodeMath"); add.operation = "MULTIPLY_ADD"; add.inputs[1].default_value = .35; L.new(fib.outputs["Fac"], add.inputs[0]); L.new(ns.outputs["Fac"], add.inputs[2])
+            bu = N.new("ShaderNodeBump"); bu.inputs["Strength"].default_value = .35; bu.inputs["Distance"].default_value = .006; L.new(add.outputs[0], bu.inputs["Height"])
+            bu2 = N.new("ShaderNodeBump"); bu2.inputs["Strength"].default_value = .6; bu2.inputs["Distance"].default_value = .01; L.new(ramp.outputs["Color"], bu2.inputs["Height"]); L.new(bu.outputs["Normal"], bu2.inputs["Normal"])
+            L.new(bu2.outputs["Normal"], b.inputs["Normal"])
+        elif n == "h_vessel": setp(b, Base=(.3, .015, .015, 1), Rough=.25, SSS=.5, SSSr=(1, .2, .1), Coat=1, **{"Coat Roughness": .03}, Emis=RED, EmisS=3)
+        elif n == "h_redline": setp(b, Base=(1, .05, .03, 1), Rough=.05, Trans=1, IOR=1.45, Coat=1, Emis=RED, EmisS=1.5)
         elif n == "h_hose": setp(b, Base=(.02, .02, .022, 1), Rough=.45, Coat=.3); bump(m, "ShaderNodeTexWave", 260, .6, .004)
         elif n == "h_grille":   # perforated: round holes on a 45 mm grid cut with a transparent mix
             setp(b, Base=(.12, .12, .13, 1), Metal=1, Rough=.35); N, L = nodes(m); out = N.get("Material Output"); tc = N.new("ShaderNodeTexCoord")
@@ -170,6 +194,22 @@ def hm_billet_drop():   # 4-beat one-shot: the cabinet blows apart on the hit, p
         for nm, o in parts.items(): o.location = rest[nm] + Vector((0, -amt[nm] * out, .04 * math.sin(b * 2 + len(nm)) * out)); o.keyframe_insert("location", frame=fr)
     key_beats(n, f); render("hm_billet_drop", n)
 
-SHOTS = dict(hm_heart=hm_heart, hm_chrome=hm_chrome, hm_billet=hm_billet_loop, hm_billet_drop=hm_billet_drop)
+def bloom(): pass   # bloom is added at encode time (tools/encode_loops.sh, ffmpeg), so it works on every Blender version
+def hm_heart2():   # 8-beat loop, front-on like Clint's render: the anatomical heart beats in its clamp, veins and lines pulse, slow push-in and back
+    import hero2; hero2.hbox2(); materials(); studio(); n = frames(8); bloom()
+    bpy.data.materials["pFront"].node_tree.nodes["Emission"].inputs["Strength"].default_value = .28
+    bpy.data.materials["pRim"].node_tree.nodes["Emission"].inputs["Strength"].default_value = 0
+    for nm, loc, e in (("redcore", (0, .45, 1.25), 70), ("redbase", (0, 0, .35), 45), ("redtop", (0, 0, 2.1), 30)):
+        L = bpy.data.lights.new(nm, "POINT"); L.energy = e; L.color = (1, .06, .03); L.shadow_soft_size = .3; o = bpy.data.objects.new(nm, L); bpy.context.collection.objects.link(o); o.location = loc
+    cam, tgt = camera((0, -7.4, 1.2), (0, 0, 1.17), 38); cam.data.dof.aperture_fstop = 8
+    hb, cl = ob("hv_beat"), ob("hv_clamp"); hm = bsdf(bpy.data.materials["h_heart2"]).inputs["Emission Strength"]; ve = bsdf(bpy.data.materials["h_vessel"]).inputs["Emission Strength"]
+    def f(fr, b):
+        k = beat2(b % 1); s = 1 + k * .045; hb.scale = (s, s * .97, s); hb.keyframe_insert("scale", frame=fr)
+        q = 1 - k * .02; cl.scale = (q, q, 1); cl.keyframe_insert("scale", frame=fr)
+        hm.default_value = .25 + k * 2.5; hm.keyframe_insert("default_value", frame=fr); ve.default_value = .6 + k * 4; ve.keyframe_insert("default_value", frame=fr)
+        a = math.tau * (fr - 1) / n; cam.location = (math.sin(a) * .35, -7.4 + .45 * (1 - math.cos(a)) * -.5 + .2, 1.2 + math.sin(a) * .06); cam.keyframe_insert("location", frame=fr)
+    key_beats(n, f); render("hm_heart2", n)
+
+SHOTS = dict(hm_heart2=hm_heart2, hm_heart=hm_heart, hm_chrome=hm_chrome, hm_billet=hm_billet_loop, hm_billet_drop=hm_billet_drop)
 if __name__ == "__main__":
     for s in (args or list(SHOTS)): SHOTS[s]()
