@@ -202,8 +202,9 @@ def heart():
         y *= .8; v.co = Vector((x + .06 * zn, y, z))
     bm.to_mesh(h.data); bm.free(); h.location = (0, 0, 1.25); h.rotation_euler = (0, -.18, 0)
     hb = empty("hm_beat", (0, 0, 1.25), root); finish(h, "heart", parent=hb)
-    for k, pts in enumerate([[(-.25, -.33, 1.55), (-.05, -.42, 1.25), (.1, -.36, .95)], [(.2, -.32, 1.5), (.05, -.42, 1.2), (-.12, -.38, .9)], [(.35, -.2, 1.35), (.45, -.15, 1.0)]]):
-        tube(f"hm_vein{k}", pts, .025, "vein", parent=hb)
+    # veins run down each lobe (they used to cross and read as a white X)
+    for k, pts in enumerate([[(-.12, -.38, 1.55), (-.22, -.36, 1.3), (-.18, -.3, 1.05)], [(.14, -.38, 1.5), (.24, -.34, 1.28), (.2, -.28, 1.05)], [(.35, -.2, 1.35), (.45, -.15, 1.0)]]):
+        tube(f"hm_vein{k}", pts, .018, "vein", parent=hb)
     for k, (x, c) in enumerate([(-.16, "heart"), (.08, "vein"), (.26, "chrome")]):
         tube(f"hm_tube{k}", [(x, 0, 1.5), (x * 1.3, 0, 2.0), (x * 2.2, .1, 2.6), (x * 3.5, .2, 3.6)], .065, c if c != "chrome" else "glass", parent=root)
     cyl("hm_plinth", .55, .14, (0, 0, .07), "chrome", parent=root); cyl("hm_post", .1, .55, (0, 0, .42), "chrome", parent=root); cyl("hm_cradle", .25, .05, (0, 0, .7), "chrome", parent=root)
