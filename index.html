@@ -28,9 +28,17 @@ sel.onchange = () => { E.start(sel.value); showInfo(sel.value); history.replaceS
 document.getElementById("auto").onchange = e => E.auto = e.target.checked;
 const first = q.get("board") || BOARDS[0].id; sel.value = first; E.start(first); showInfo(first);
 // audio sources
-let ac; const useNode = src => { ac = ac || new AudioContext(); const an = ac.createAnalyser(); src(ac).connect(an); E.audio = new Analyzer(an); };
+let ac; const useNode = src => { ac = ac || new AudioContext(); if (ac.state !== "running") ac.resume().catch(() => {}); const an = ac.createAnalyser(); src(ac).connect(an); E.audio = new Analyzer(an); };
 document.getElementById("file").onclick = () => document.getElementById("fi").click();
-document.getElementById("fi").onchange = e => { const f = e.target.files[0]; if (!f) return; const a = new Audio(URL.createObjectURL(f)); a.loop = true; a.play(); useNode(ac => { const s = ac.createMediaElementSource(a); s.connect(ac.destination); return s; });
+// phones (Android Chrome, in-app browsers) often refuse to start audio from the file picker's change event: the track sits at 0:00,
+// the music-locked clock never moves and the board looks frozen. Show a tap-to-play button until the track is really running.
+const tap = document.createElement("button"); tap.textContent = "▶ tap to play the track"; tap.style.cssText = "position:fixed;left:50%;top:45%;transform:translate(-50%,-50%);z-index:9;font:20px monospace;padding:18px 26px;background:#111;color:#f2e8d0;border:2px solid #f2e8d0;display:none";
+document.body.appendChild(tap); let curEl = null;
+const startAudio = () => { if (ac && ac.state !== "running") ac.resume(); if (curEl && curEl.paused) curEl.play().catch(() => {}); };
+tap.onclick = () => { startAudio(); setTimeout(checkPlay, 400); };
+const checkPlay = () => { tap.style.display = curEl && (curEl.paused || (ac && ac.state !== "running")) ? "block" : "none"; };
+setInterval(checkPlay, 1000); addEventListener("pointerdown", startAudio);
+document.getElementById("fi").onchange = e => { const f = e.target.files[0]; if (!f) return; if (curEl) curEl.pause(); const a = new Audio(URL.createObjectURL(f)); curEl = a; a.loop = true; a.play().catch(() => checkPlay()); setTimeout(checkPlay, 600); useNode(ac => { const s = ac.createMediaElementSource(a); s.connect(ac.destination); return s; });
   // scan the whole file once: locked tempo, phrase grid, energy arc and drops for the director (live bands still come from the analyser)
   const an = E.audio; f.arrayBuffer().then(b => new OfflineAudioContext(2, 1, 44100).decodeAudioData(b))   /* fixed 44.1 kHz so every browser scans the same samples */.then(buf => { const M = scanTrack(buf); if (E.audio === an) an.setTrack(M, a); window.REEL_TRACK = M;
     console.log(`REEL track (scan v${SCAN_VERSION}, ${buf.sampleRate} Hz): ${M.bpm.toFixed(1)} BPM, drops at ${M.drops.map(d => d.toFixed(1)).join(", ")} s`); }).catch(err => console.warn("track scan failed, using live analysis", err)); };
