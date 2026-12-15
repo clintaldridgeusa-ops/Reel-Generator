@@ -1,0 +1,11 @@
+import cathedral from "./cathedral.js";
+import chromatophore from "./chromatophore.js";
+import marbled from "./marbled.js";
+import reliquary from "./reliquary.js";
+import murmuration from "./murmuration.js";
+import lichen from "./lichen.js";
+import abyssal from "./abyssal.js";
+import tectonic from "./tectonic.js";
+import orchard from "./orchard.js";
+import catfilm from "./catfilm.js";
+export const BOARDS = [cathedral, chromatophore, marbled, reliquary, murmuration, lichen, abyssal, tectonic, orchard, catfilm];

@@ -1,0 +1,130 @@
+# REEL — generative VJ engine · working rules
+
+Read this before touching anything. It is the source of truth for architecture, shader conventions, the quality bar and performance. Update it when a decision changes.
+
+## What this is
+- A dependency-free **WebGL2** engine for audio-reactive visual boards, plus the boards themselves.
+- It runs in any modern desktop browser from a static server, with no build step (ES modules).
+- It is also embeddable in a single offline HTML file (the "Nothing Really Mattress" game uses board 10).
+- Private project. Owner: Clint. He is the decision gate on art direction.
+
+## Hard rules
+1. **No third-party code is copied in.** Learn from references and write our own.
+   - License audit (Dec 2026):
+
+     | Repo | License | Use |
+     |---|---|---|
+     | hydra-synth | AGPL-3 | Ideas only. Never copy code. |
+     | lygia | Prosperity, non-commercial | Allowed for private use. Prefer our own chunks anyway. |
+     | three.js | MIT | Permissive |
+     | pmndrs/postprocessing | zlib | Permissive |
+     | WebGL-Fluid-Simulation | MIT | Permissive. Studied for `sim/fluid.js`; ours is a rewrite. |
+     | fosfora | MIT or Apache-2.0 | Permissive |
+     | drift-visuals | MIT | Permissive |
+     | noisefactorllc/visualize | MIT | Permissive |
+
+   - If code from a permissive repo is ever ported, credit it in the file header and keep its license notice.
+2. **Original art only.** No copied characters, logos or likenesses. Android Jones and DRO1D are a *quality bar*, not a style to imitate.
+3. **No dependencies at runtime.** No npm and no CDN.
+4. Every board has **one artistic concept**, written as one sentence of intent before any code.
+
+## Layout
+```
+core/gl.js         GX runtime: Program (parallel compile, reflected uniforms), Target (RGBA16F/32F), PingPong, pass(), draw()
+core/engine.js     Engine: board registry, per-board frame counter + preroll, dynamic resolution, transitions, post, type layer, auto-VJ director, loop mode
+core/audio.js      Analyzer (AnalyserNode → bands, flux-kick, PLL beat clock, hype, drop), MockAudio (deterministic tempo + energy arc), FeedAudio
+core/mod.js        damp/Smooth/Spring/Spring3, ease family, noise1/fbm1, loop-safe lfo, beatEnv, route()
+core/camera.js     Camera (springs + handheld fbm + beat push + kick shake) and Shots (orbit, dolly, crane, fly)
+glsl/chunks.js     chunk library + build(body, chunks, {vert})
+sim/particles.js   GPU particles (pos/vel float textures; board injects force/spawn/shade GLSL)
+sim/rd.js          Gray-Scott reaction-diffusion (board injects fk(uv) and seedB(uv))
+sim/fluid.js       stable fluids (advect, vorticity, Jacobi pressure, splat; board injects fieldForce(uv))
+sim/feedback.js    recursive framebuffer feedback (board writes one shader body that samples tPrev)
+post/post.js       DOF (golden-angle gather, CoC from alpha depth) → bloom (dual-filter pyramid) → grade → sRGB, + type layer
+post/transitions.js burn, zoom, glitch, whip, luma, flash, melt, iris
+boards/*.js        one file per board; boards/index.js lists them
+tools/shoot.py     headless SwiftShader render rig → contact sheet
+index.html         player: board picker, auto-VJ, track/mic input, fullscreen, seamless-loop recorder
+```
+
+## Board contract
+```js
+export default {
+  id, n, title, concept, tech,          // concept = the artistic intent, one or two sentences
+  energy: 0..1,                          // director picks boards whose energy matches the music's hype
+  phrase: beats,                         // how long the director lets it run before moving on
+  manual: false,                         // true = never auto-picked
+  post: { ...grade },                    // the board's palette lives here as much as in the shader
+  create(E) { return {
+    progs: [...],                        // every Program it owns (engine waits until all compile)
+    resize(w, h),                        // optional
+    preroll(ctx),                        // optional, once, before the first frame (sims start developed)
+    frame(ctx, out) → Target,            // render linear HDR into out (alpha = view depth for DOF, 0 = none)
+    post(ctx) → partial grade,           // optional per-frame grade overrides (focus pulls etc.)
+    overlay(ctx2d, ctx)                  // optional typography on the type layer (sRGB, composited last)
+  }; }
+}
+```
+`ctx = { t, dt, S (AudioState), c (common uniforms), w, h, beatsIn, loop }`. Always spread `ctx.c` into every pass.
+
+## Shader conventions
+- GLSL ES 3.00. The header supplies `vUv`, `out vec4 o`, `UV()`, `PI/TAU`, `sat`, `rot`.
+- Common uniforms are always set:
+  - `uRes`, `uTime`, `uFrame` (per board)
+  - `uAud` = (sub, bass, mid, high)
+  - `uBeat` = (count, phase, pulse, hype)
+  - `uDrop` (seconds since the drop)
+  - `uLoop` = (phase, length)
+- **Linear HDR in, sRGB out.** Boards output linear light (values above 1 are fine and feed the bloom). Post does tonemap → grade → gamma.
+  - Exception: board 10 outputs display-referred colour and sets `gamma: [.4545 ×3], tonemap: 0` to cancel the conversion.
+- The alpha channel is view depth in scene units, used for DOF. Write 0 when the board has no depth.
+- Raymarch boards define `vec2 map(vec3 p)` (x = distance, y = material id) and use the `rm` chunk (`march`, `calcN`, `softShadow`, `calcAO`, `thick`).
+- Camera uniforms come from `core/camera.js`: `uCamPos`, `uCamTa`, `uCamLens` (focal, roll). Use `camRay(uv)` from the `cam` chunk.
+- Material ids are floats compared with `==` only for small integers. Encode variants in the fraction (e.g. `4.+v`).
+- Name uniforms `uX`, textures `tX`. Keep magic numbers in uniforms when a board's look depends on them.
+- Loops: anything that must loop seamlessly samples time through `uLoop` (`loopCircle`, `loopNoise`). Stateful sims cannot loop exactly. For them, record past the loop point and crossfade in the edit.
+
+## Visual quality standards (the bar)
+- **Composition first.** A frame paused at any moment should read as a deliberate image: a focal point, depth layers (fore/mid/back), negative space.
+- **Controlled palette.** Three or four hues per board, defined in `post` and in the shader. No rainbow unless it is the concept (dispersion in 09).
+- **Organic motion.** Use springs, damping and noise-driven drift, never linear tweens. The audio *modulates* motion; it never teleports it. Hard cuts only on drops.
+- **Depth.** Fog / aerial perspective, DOF, atmospheric scattering, and parallax between layers.
+- **Light.** Every board has a named key light. Rim and translucency are cheap and sell form.
+- **Audio mapping is musical.**
+  - kick → pulse/contract
+  - bass → scale/heat
+  - highs → sparkle/rim
+  - hype → camera speed, density, chaos
+  - drop → the one big event
+  - Quiet sections must look quiet.
+- **Avoid:** generic tunnels, kaleidoscope mirrors, rainbow palettes, particle fountains, spectrum bars, and anything that looks like a default visualizer.
+- **Review:** before a board ships, look at a contact sheet at three times (intro, build, drop) and ask whether each frame would hold up as a still.
+
+## Performance requirements
+- Target 60 fps at 1080p on a mid-range discrete GPU, and 30+ fps on integrated graphics via dynamic resolution.
+- The engine scales scene buffers between `minScale` (.4) and 1.0 to hold ~16.7 ms. Post always runs at canvas resolution.
+- Budgets:
+  - Raymarch boards: ≤ 160 primary steps, ≤ 40 shadow steps, ≤ 60 volume steps.
+  - Particles: 65k default; 262k (side 512) only on boards that need it.
+  - Sims: fixed internal resolution (fluid 96–160 px tall for velocity, dye up to 1024; RD 512²).
+- All programs are compiled up front with KHR_parallel_shader_compile. A board starts only when `E.ready(id)` is true.
+- Headless renders use SwiftShader (CPU), so they verify correctness and composition only, **not** speed. Speed is checked on real hardware.
+
+## Testing
+- `python3 -m http.server 8777` in the repo root, then `python3 tools/shoot.py out.png board1,board2 t1,t2 [w h warm]`.
+- `?board=id`, `?auto`, `?bpm=`, `?scale=`, `?w=&h=`, `?test` (no rAF rendering; drive it with `seek(id, t, warm)`).
+
+## Boards
+
+| # | Board | Concept | Status |
+|---|---|---|---|
+| 01 | Spore Cathedral | Fungal nave, volumetric shafts, spores | WIP |
+| 02 | Chromatophore | Cephalopod skin, reaction-diffusion | Ready for review |
+| 03 | Suminagashi | Exact marbling ops + fluid current | Ready for review |
+| 04 | Reliquary | Fractal shrine, orbit-trap materials | Needs art pass (reads as an ornament ball) |
+| 05 | Murmuration | 65k-particle flock, Beer-Lambert ink sky | Ready for review |
+| 06 | Lichen Clock | Feedback growth automaton | WIP |
+| 07 | Abyssal Choir | Emission-volume medusae | Ready for review |
+| 08 | Tectonic Hymn | Terrain flyover, lava fissures | Needs lighting pass |
+| 09 | Glass Orchard | Refraction + dispersion | Ready for review |
+| 10 | Cat Safety Film | Seven-chapter film for the NRM game | Ready for review |

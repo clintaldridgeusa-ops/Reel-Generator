@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>REEL — generative visual engine</title>
+<style>
+html,body{margin:0;height:100%;background:#000;color:#ddd;font:12px/1.4 ui-monospace,Consolas,monospace;overflow:hidden}
+canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block}
+#ui{position:fixed;left:12px;bottom:12px;display:flex;gap:8px;align-items:center;background:#0008;padding:8px 10px;border:1px solid #333;backdrop-filter:blur(6px);transition:opacity .4s}
+#ui.hide{opacity:0}#ui select,#ui button,#ui input{background:#111;color:#ddd;border:1px solid #444;padding:4px 8px;font:inherit}
+#info{position:fixed;left:12px;top:12px;max-width:520px;background:#0008;padding:8px 10px;border:1px solid #333;white-space:pre-wrap;transition:opacity .4s}#info.hide{opacity:0}
+</style></head><body>
+<canvas id="c"></canvas>
+<div id="info"></div>
+<div id="ui"><select id="board"></select><label><input type="checkbox" id="auto"> auto-VJ</label>
+<button id="file">load track</button><button id="mic">mic</button><button id="rec">record 8s loop</button><button id="fs">fullscreen</button><span id="fps"></span><input type="file" id="fi" accept="audio/*" hidden></div>
+<script type="module">
+import { Engine } from "./core/engine.js";
+import { Analyzer, MockAudio } from "./core/audio.js";
+import { BOARDS } from "./boards/index.js";
+const q = new URLSearchParams(location.search), cv = document.getElementById("c");
+const W = +q.get("w") || 0, H = +q.get("h") || 0;
+function fit() { const d = Math.min(2, devicePixelRatio || 1); cv.width = W || Math.round(innerWidth * d); cv.height = H || Math.round(innerHeight * d); }
+fit(); addEventListener("resize", () => !W && fit());
+const E = new Engine(cv, { bpm: +q.get("bpm") || 140, scale: +q.get("scale") || .75, fixedScale: q.has("scale"), auto: q.has("auto") });
+BOARDS.forEach(b => E.add(b)); window.REEL = E;
+const sel = document.getElementById("board"); BOARDS.forEach(b => sel.add(new Option(`${b.n}  ${b.title}`, b.id)));
+const info = document.getElementById("info"), showInfo = id => { const d = E.defs[id]; info.textContent = `${d.n} ${d.title}\n${d.concept}\nTECHNIQUES: ${d.tech}`; };
+sel.onchange = () => { E.start(sel.value); showInfo(sel.value); history.replaceState(0, "", "?board=" + sel.value); };
+document.getElementById("auto").onchange = e => E.auto = e.target.checked;
+const first = q.get("board") || BOARDS[0].id; sel.value = first; E.start(first); showInfo(first);
+// audio sources
+let ac; const useNode = src => { ac = ac || new AudioContext(); const an = ac.createAnalyser(); src(ac).connect(an); E.audio = new Analyzer(an); };
+document.getElementById("file").onclick = () => document.getElementById("fi").click();
+document.getElementById("fi").onchange = e => { const f = e.target.files[0]; if (!f) return; const a = new Audio(URL.createObjectURL(f)); a.loop = true; a.play(); useNode(ac => { const s = ac.createMediaElementSource(a); s.connect(ac.destination); return s; }); };
+document.getElementById("mic").onclick = async () => { const st = await navigator.mediaDevices.getUserMedia({ audio: true }); useNode(ac => ac.createMediaStreamSource(st)); };
+document.getElementById("fs").onclick = () => document.documentElement.requestFullscreen();
+document.getElementById("rec").onclick = () => recordLoop(8);
+// seamless loop capture: deterministic clock, MockAudio snapped to whole bars, frames captured via MediaRecorder
+async function recordLoop(L) { const prevAudio = E.audio; E.audio = new MockAudio(140); E.setLoop(L, 60); E.start(sel.value);
+  const rec = new MediaRecorder(cv.captureStream(0), { mimeType: "video/webm;codecs=vp9", videoBitsPerSecond: 40e6 }), chunks = []; rec.ondataavailable = e => chunks.push(e.data);
+  const track = rec.stream.getVideoTracks()[0]; for (let i = 0; i < 90; i++) E.frame(performance.now()); E.loop.f = 0; rec.start();
+  for (let f = 0; f < L * 60; f++) { E.frame(performance.now()); track.requestFrame && track.requestFrame(); await new Promise(r => setTimeout(r, 16)); }
+  rec.stop(); await new Promise(r => rec.onstop = r); E.setLoop(0); E.audio = prevAudio;
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob(chunks, { type: "video/webm" })); a.download = `reel-${sel.value}-${L}s.webm`; a.click(); }
+// headless hook: render board `id` at time t after `warm` deterministic frames
+window.seek = (id, t, warm = 30) => { E.audio = new MockAudio(140); E.start(id); E.loop = { L: 1e9, fps: 60, f: Math.max(0, Math.round(t * 60) - warm) }; let ok = false, n = 0;
+  const t0 = performance.now(); for (let i = 0; i < warm; i++) ok = E.frame(performance.now()) || ok; E.gx.gl.finish(); const ms = (performance.now() - t0) / warm; return { ok, ms, img: cv.toDataURL("image/png") }; };
+window.boardReady = id => E.ready(id);
+let last = performance.now(), fr = 0, idle = 0; const fpsEl = document.getElementById("fps");
+addEventListener("mousemove", () => { idle = 0; document.getElementById("ui").classList.remove("hide"); info.classList.remove("hide"); });
+function loop(now) { if (!q.has("test")) E.frame(now); fr++; idle += now - last; if (fr % 30 === 0) fpsEl.textContent = `${Math.round(1000 / E.dtAvg)} fps · ${Math.round(E.scale * 100)}% res`;
+  if (idle > 3000) { document.getElementById("ui").classList.add("hide"); info.classList.add("hide"); } last = now; requestAnimationFrame(loop); }
+requestAnimationFrame(loop);
+</script></body></html>
