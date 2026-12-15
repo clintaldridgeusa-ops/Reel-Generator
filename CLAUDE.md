@@ -115,16 +115,21 @@ export default {
 - `?board=id`, `?auto`, `?bpm=`, `?scale=`, `?w=&h=`, `?test` (no rAF rendering; drive it with `seek(id, t, warm)`).
 
 ## Boards
+Ten track boards, one per song on the tapes (A sides then B sides), built from Clint's own references. Then the lab demos (manual only).
 
-| # | Board | Concept | Status |
-|---|---|---|---|
-| 01 | Spore Cathedral | Fungal nave, volumetric shafts, spores | WIP |
-| 02 | Chromatophore | Cephalopod skin, reaction-diffusion | Ready for review |
-| 03 | Suminagashi | Exact marbling ops + fluid current | Ready for review |
-| 04 | Reliquary | Sphere-inversion fractal vaults, pearl + gold, carried lantern | WIP |
-| 05 | Murmuration | 65k-particle flock, Beer-Lambert ink sky | Ready for review |
-| 06 | Lichen Clock | Feedback growth automaton | WIP |
-| 07 | Abyssal Choir | Emission-volume medusae | Ready for review |
-| 08 | Tectonic Hymn | Terrain flyover, lava fissures | Ready for review |
-| 09 | Glass Orchard | Refraction + dispersion | Ready for review |
-| 10 | Cat Safety Film | Seven-chapter film for the NRM game | Ready for review |
+| # | Board | Track | Concept | Status |
+|---|---|---|---|---|
+| A1 | exit | eXit | Chrome tribal sigil, round hill door, red grid; door blows open on the drop | Ready for review |
+| A2 | sludge | Sludge | Moving copperplate engraving: hooded procession, gothic nave, black sun, gold only | Ready for review |
+| A3 | convex | Convex | Optical bench: chrome ferrofluid (spikes = bands), glass torus lens, op-art floor | Ready for review |
+| A4 | gotthat | Got That | Flock draws the six-dot smiley / Y / koi at pastel sunset, pillar ghosts, Sherm | Ready for review |
+| A5 | heartmachine | Heart Machine | Heart in a chrome cage, tubes into horn-loaded birch cabinets, ECG | Ready for review |
+| B1 | breakofdawn | Break of Dawn | Zebra op-art mountains, night to sunrise over the track, cursor-hand ring | Ready for review |
+| B2 | pacmanflip | Pac Man Flip | Neon maze, cassette chomper, four Sherm chasers, flip on the drop (own cast only) | Ready for review |
+| B3 | catfilm | How To Teach Your Cat… | Seven-chapter safety film (also used in the NRM game) | Ready for review |
+| B4 | exenterate | Exenterate | CT scan of a boombox; parts slide out on the drop | Ready for review |
+| B5 | viscous | Viscous | Honey, oil and cream under glass; drips; crown + comb on the drop | Ready for review |
+
+Lab demos (n = LAB, manual): marbled, murmuration, tectonic, orchard, chromatophore, cathedral, reliquary. Abyssal and Lichen were cut (Dec 2026).
+
+IP line for Pac Man Flip: genre mechanics only. No Pac-Man character, ghosts, maze layout or logo.

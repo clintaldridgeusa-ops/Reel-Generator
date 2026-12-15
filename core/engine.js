@@ -55,7 +55,7 @@ export class Engine {
   }
   // per-board frame counter (sims initialise on their own frame 0) + one-time preroll so sims start developed
   run(b, ctx, target) { b.f = (b.f || 0) + 1; const c = { ...ctx.c, uFrame: b.f }, x = { ...ctx, c };
-    if (b.f === 1 && b.preroll) b.preroll(x); return b.frame(x, target); }
+    if (b.f === 1 && b.preroll) { b.preroll(x); b.f = 1000; c.uFrame = b.f; } return b.frame(x, target); } // past the sims' init frames, so the preroll state survives
   // auto-VJ: phrase-aligned board changes, hot boards when energy is up, hard cuts on drops
   director(S) { const beats = S.beat - this.boardBeat0, len = this.get(this.cur).def.phrase || 64;
     if (S.drop < .05 && !this.nxt) { const hot = this.pick(1); if (hot) this.go(hot, "flash", .35); return; }

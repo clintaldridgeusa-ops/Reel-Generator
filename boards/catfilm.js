@@ -223,7 +223,7 @@ void main(){vec2 uv=UV();float an=uS0.z;vec3 ro=vec3(sin(an)*3.3,.5*sin(an*.7),c
 
 
 export default {
-  id: "catfilm", n: "10", title: "CAT SAFETY FILM", energy: .7, phrase: 128, manual: false, aspect: 16 / 9,
+  id: "catfilm", n: "B3", title: "CAT SAFETY FILM", energy: .7, phrase: 128, manual: false, aspect: 16 / 9,
   concept: "How To Teach Your Cat About Gun Violence, as a 1970s public-information film gone wrong. Seven chapters: a raymarched glass and a ginger paw, one enormous eye, rings of orange-tipped toy pistols, a laser dot in volumetric haze, a gallery corridor of everything you own, an instruction card and a bullet-time shatter on the drop. It's all held together by deadpan Swiss typography.",
   tech: "7 raymarched / 2D SDF chapter shaders, glass refraction with water, volumetric laser + window light, polar-repeated toy instancing, chapter director with phrase-aligned GPU transitions, canvas type layer",
   post: { exposure: 1, bloom: .7, halation: .35, vignette: .4, grain: .04, gamma: [.4545, .4545, .4545], tonemap: 0, ca: .5 },

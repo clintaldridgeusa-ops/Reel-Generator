@@ -1,11 +1,21 @@
-import cathedral from "./cathedral.js";
-import chromatophore from "./chromatophore.js";
+// Track boards, in tape order (A sides, then B sides), then the engine lab demos (manual only, never auto-picked).
+import exit from "./exit.js";
+import sludge from "./sludge.js";
+import convex from "./convex.js";
+import gotthat from "./gotthat.js";
+import heartmachine from "./heartmachine.js";
+import breakofdawn from "./breakofdawn.js";
+import pacmanflip from "./pacmanflip.js";
+import catfilm from "./catfilm.js";
+import exenterate from "./exenterate.js";
+import viscous from "./viscous.js";
 import marbled from "./marbled.js";
-import reliquary from "./reliquary.js";
 import murmuration from "./murmuration.js";
-import lichen from "./lichen.js";
-import abyssal from "./abyssal.js";
 import tectonic from "./tectonic.js";
 import orchard from "./orchard.js";
-import catfilm from "./catfilm.js";
-export const BOARDS = [cathedral, chromatophore, marbled, reliquary, murmuration, lichen, abyssal, tectonic, orchard, catfilm];
+import chromatophore from "./chromatophore.js";
+import cathedral from "./cathedral.js";
+import reliquary from "./reliquary.js";
+export const TRACKS = [exit, sludge, convex, gotthat, heartmachine, breakofdawn, pacmanflip, catfilm, exenterate, viscous];
+export const LAB = [marbled, murmuration, tectonic, orchard, chromatophore, cathedral, reliquary].map(b => ({ ...b, n: "LAB", manual: true }));
+export const BOARDS = [...TRACKS, ...LAB];
