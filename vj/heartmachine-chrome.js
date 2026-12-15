@@ -20,6 +20,10 @@ vec3 env(vec3 d){ vec3 c=vec3(.0012)+vec3(.16,.16,.17)*pow(sat(d.y*.8+.35),2.)+v
   c+=softbox(d,normalize(vec3(1.,.15,-.4)),vec2(.09,.9),uAcc*(1.4+4.*uP*uHy));            // accent rim strip, kicks with the music
   c+=softbox(d,normalize(vec3(.3,.5,1.)),vec2(.5,.07),vec3(2.5));                          // a thin front strip for the chrome to catch
   c+=vec3(.06)*smoothstep(.12,0.,abs(d.y))+vec3(.012)*max(-d.y,0.);                        // studio horizon and the floor's glow
+  c+=softbox(d,normalize(vec3(-.55,.35,-1.)),vec2(.05,.7),vec3(2.2))+softbox(d,normalize(vec3(-.35,.35,-1.)),vec2(.05,.7),vec3(1.6));   /* twin back strips */
+  c+=vec3(2.6)*smoothstep(.025,0.,abs(length(d.xz)-.42))*step(.85,d.y);                                                        /* overhead ring light */
+  c+=softbox(d,normalize(vec3(.8,-.05,.6)),vec2(.5,.04),vec3(1.1,.75,.6));                                                      /* low warm kicker */
+  c+=vec3(.05)*step(.92,fract(atan(d.x,d.z)*3.)) *smoothstep(.0,.3,d.y);                                                      /* dim panel seams round the room */
   return c; }
 vec3 aces(vec3 x){ return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.); }
 vec3 outc(vec3 c, vec2 uv){ c*=1.-.3*dot(uv,uv); return pow(aces(c*1.15),vec3(1./2.2)); }
@@ -33,20 +37,24 @@ vec3 metal(vec3 rd, vec3 n, float c, vec3 tint, float brush){ vec3 rf=reflect(rd
 `;
 // floor reflection + fog + per-clip post; each clip supplies map(), shade(), floorGlow(), post()
 const MAIN = (tmax, steps, fog, floorRef = .9) => `
-void main(){ vec2 uv=UV(); vec3 ro=uCamPos, rd=camRay(uv); vec3 col=env(rd)*.015; float tHit=1e9;
+uniform float uAA;
+vec3 render(vec2 uv){ vec3 ro=uCamPos, rd=camRay(uv); vec3 col=env(rd)*.006; float tHit=1e9;
   vec2 h=march(ro,rd,${tmax.toFixed(1)},.9,${steps});
   if(h.x>0.){ vec3 p=ro+rd*h.x; tHit=h.x;
     if(h.y==9.){ vec3 n=vec3(0.,1.,0.), r=reflect(rd,n); vec2 h2=march(p+n*.004,r,9.,.9,64); vec3 rc=h2.x>0.&&h2.y!=9.?shade(p+r*h2.x,r,h2.y):env(r)*.015;
       float f=fres(max(dot(-rd,n),0.),.04); col=vec3(.0025)+rc*mix(.2,1.,f)*${floorRef.toFixed(2)}*exp(-length(p.xz)*.15)+floorGlow(p); }
     else col=shade(p,rd,h.y);
     col=mix(col,vec3(0.),1.-exp(-h.x*${fog.toFixed(3)})); }
-  col=post(col,ro,rd,tHit,uv);
-  o=vec4(outc(col,uv),1.); }`;
+  return post(col,ro,rd,tHit,uv); }
+void main(){ vec2 uv=UV(); vec3 col;
+  if(uAA>1.5){ vec2 e=vec2(.25,-.125)/uRes.y; col=aces(render(uv+e)*1.15)+aces(render(uv+vec2(-e.y,e.x)*2.-e)*1.15); col*=.5;   /* 2 rotated-grid samples, resolved after the tonemap so bright edges don't alias */
+    col*=1.-.3*dot(uv,uv); o=vec4(pow(col,vec3(1./2.2)),1.); return; }
+  col=render(uv); o=vec4(outc(col,uv),1.); }`;
 
 /* ---------------- hmBox: the Heart Machine ---------------- */
 const BOX = STUDIO + `
 const vec3 BC=vec3(0.,1.15,0.), BB=vec3(1.05,1.05,.72);
-float glowK(){ return .7+uP*2.4*(.4+uHy)+3.5*exp(-uDr*2.); }
+float glowK(){ return 1.5+uP*2.6*(.4+uHy)+3.5*exp(-uDr*2.); }
 float heartAt(vec3 p){ float s=1.25*uBeatS; return heartSD((p-vec3(0.,1.2,0.))/s)*s; }
 float hoses(vec3 p, float red){ float d=1e3; for(int i=0;i<4;i++){ float fi=float(i)-1.5; if(mod(float(i),2.)==red) continue;
     vec3 a=vec3(fi*.1,1.5,-.03*fi), m=vec3(fi*.22,1.9,.06*fi), e=vec3(fi*.34,2.4,0.); d=min(d,min(sdCap(p,a,m,red>.5?.03:.042),sdCap(p,m,e,red>.5?.03:.042)));
@@ -68,9 +76,9 @@ vec3 shade(vec3 p, vec3 rd, float m){ vec3 n=calcN(p,.0015); float c=max(dot(-rd
   vec3 hl=RED*g*1.4/(1.+dot(p-vec3(0.,1.2,0.),p-vec3(0.,1.2,0.))*5.);
   if(m==1.){ float v=ridged3(p*8.+vec3(0.,0.,uV*.3),4), vein=smoothstep(.5,.85,v);
     vec3 alb=mix(vec3(.3,.015,.015),vec3(.7,.06,.04),thick(p,-n,.06));
-    vec3 col=alb*(.06+.5*max(dot(n,normalize(vec3(-.3,1.,.5))),0.))+env(rf)*fres(c,.045)*1.1;
+    vec3 col=alb*(.25+.9*max(dot(n,normalize(vec3(-.3,1.,.5))),0.))+env(rf)*fres(c,.045)*1.1;
     col+=RED*vein*g*2.2+RED*pow(1.-c,2.5)*g*.6; return col; }
-  if(m==2.||m==3.||m==5.){ vec3 col=metal(rd,n,c,vec3(.86,.87,.9),.6)+hl*(m==3.?.35:.9);
+  if(m==2.||m==3.||m==5.){ vec3 col=metal(rd,n,c,vec3(.86,.87,.9),.6)*1.5+hl*(m==3.?.6:1.2);
     if(m==5.){ col*=.75; float ring=smoothstep(.015,0.,abs(length(p.xz)-.52))*step(abs(p.y-.24),.025); col+=RED*ring*g*5.; }
     return col; }
   if(m==4.){ float br=.5+.5*sin(atan(p.x,p.z)*36.+p.y*90.); return vec3(.012)*(.4+br)+env(rf)*.05*br+hl*.25; }   // braided black hose
@@ -179,7 +187,7 @@ vec2 map(vec3 p){ vec2 r=vec2(p.y,9.); vec3 q=p-vec3(0.,.75,0.); q.xz=rot(uRot)*
   vec3 mq=q-vec3(0.,-.32,.5+ex*.95); r=opU(r,vec2(min(sdCyl(mq.xzy,.14,.06),sdCyl(mq.xzy-vec3(0.,.09,0.),.06,.05)),1.));   // magnet
   vec3 cq=q-vec3(0.,.3,.62+ex*.7); r=opU(r,vec2(min(sdCyl(cq.xzy,.08,.07),sdTorus(cq.xzy,vec2(.08,.012))),1.));             // compression driver
   vec3 gq=q-vec3(0.,0.,.58+ex*1.35); float grille=max(sdRBox(gq,vec3(.4,.68,.012),.01),-sdRBox(gq-vec3(0.,.3,0.),vec3(.3,.18,.05),.02));
-  vec2 gc=mod(gq.xy+.03,.06)-.03; grille=max(grille,-(length(gc)-.018+step(.0,-(gq.y-.05))*.0)); r=opU(r,vec2(grille,3.));
+  vec2 gc=mod(gq.xy+.03,.06)-.03; grille=max(grille,-(length(gc)-.018)); r=opU(r,vec2(grille*.6,3.));   /* the perforations break the bound, so step short */
   r=opU(r,vec2(sdCyl((q-vec3(sign(q.x)*.37,sign(q.y)*.65,.52)).xzy,.018,.012),4.));   // torx screws in the corners
   return r; }
 vec3 shade(vec3 p, vec3 rd, float m){ vec3 n=calcN(p,.0012); float c=max(dot(-rd,n),0.); float ao=calcAO(p,n,.04);
@@ -227,10 +235,10 @@ export function HeartMachineChrome(gx) {
   const P = (src, nm) => gx.program(build(src, CH), nm);
   const pBox = P(BOX, "hmBox"), pChrome = P(CHROME, "hmChrome"), pChip = P(CHIP, "hmSigilChip"), pBone = P(BONE, "hmBone"), pBillet = P(BILLET, "hmBillet"), pArt = P(ARTS, "hmArteries");
   const pInk = gx.program(build(INK, ["hash"]), "hmInk");
-  let fluid = null; const getFluid = () => fluid || (fluid = new Fluid(gx, 128, 58, 480, 216));
+  let fluid = null; const getFluid = () => fluid || (fluid = new Fluid(gx, 128, 58, 960, 432));
   const fluidProgs = new Fluid(gx, 2, 2, 2, 2).progs;   // compile the solver up front (tiny throwaway instance)
   const beat2 = ph => Math.exp(-ph * 9) + .6 * (ph > .2 ? Math.exp(-(ph - .2) * 9) : 0);
-  const common = (T, a, extra) => ({ uRes: [T.w, T.h], uTime: a.now, uFrame: 0, uP: a.P, uHy: a.hy, uB: a.b, uDr: a.S.drop < 900 ? a.S.drop : 99, uPh: a.phase, uAcc: ACC[a.v % 3], uV: a.now, uRot: 0, uX: a.beat + a.phase, uBeatS: 1, ...extra });
+  const common = (T, a, extra) => ({ uRes: [T.w, T.h], uTime: a.now, uFrame: 0, uP: a.P, uHy: a.hy, uB: a.b, uDr: a.S.drop < 900 ? a.S.drop : 99, uPh: a.phase, uAcc: ACC[a.v % 3], uV: a.now, uRot: 0, uX: a.beat + a.phase, uBeatS: 1, uAA: a.aa || 1, ...extra });
   const cam = (pos, ta, focal = 1.6, roll = 0) => ({ uCamPos: pos, uCamTa: ta, uCamLens: [focal, roll] });
   const shake = (a, k) => { const d = a.S.drop < 900 ? Math.exp(-a.S.drop * 4) : 0, s = (a.P * a.hy * .015 + d * .06) * k; return [(Math.random() - .5) * s, (Math.random() - .5) * s, 0]; };
   const add = (u, v) => u.map((x, i) => x + v[i]);

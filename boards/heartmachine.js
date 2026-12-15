@@ -24,6 +24,6 @@ export default {
       gpu, hot: [...hard.hot, ...CHROME, "hmOcto", ...D3], transAdd: ["flow", "flow", "chrome", "burn"], recentN: 7, accents: ["#ffd21e", "#e81c1c", "#ff5a1a", "#ece4d2"], blends: ["screen", "difference", "lighten"],
       weight: k => CHROME.includes(k) ? 3.5 : HARD.includes(k) ? 2.6 : D3.includes(k) ? 1.6 : wt[k] ?? .8, hit: true,
       noMirror: ["hmEngrave", "hmCollage", "hmStack", "hmVinyl", "hmDoors", "hmSkull", "hmLaser", "hmMaw", "hmSplat", ...D3, ...CHROME], noInv: [...HARD, ...CHROME], minBeat: {}, busy: [...CHROME, "hmCollage", "hmMyco", "hmMandala", "hmSplat"],
-      dropFavs: ["hmDoors", "hmBox", "hmBillet", "hmInk", "hmSkull", "hmLaser", "hmMaw", "hmBone"], dropStay: ["hmDoors"], preDrop: ["hmDoors"] };   // only the doors hold through a drop (they open on it)
-    return createMixer(E, set, { res: 2, force: () => window.GT_SCENE }); },
+      dropFavs: ["hmDoors", "hmBox", "hmBillet", "hmInk", "hmSkull", "hmLaser", "hmMaw", "hmBone"], dropStay: ["hmDoors"], preDrop: ["hmDoors"], clean: CHROME };   // only the doors hold through a drop (they open on it)
+    return createMixer(E, set, { res: 2, hd: true, force: () => window.GT_SCENE }); },
 };
