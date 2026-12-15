@@ -42,6 +42,8 @@ sim/fluid.js       stable fluids (advect, vorticity, Jacobi pressure, splat; boa
 sim/feedback.js    recursive framebuffer feedback (board writes one shader body that samples tPrev)
 post/post.js       DOF (golden-angle gather, CoC from alpha depth) → bloom (dual-filter pyramid) → grade → sRGB, + type layer
 post/transitions.js burn, zoom, glitch, whip, luma, flash, melt, iris
+vj/mixer.js        two-deck VJ mixer for Canvas2D clip sets: GPU transitions (13), overlay blends (7), feedback, FX rack, intro/build/peak/breakdown director
+vj/*-clips.js      clip sets ported verbatim from the game's Brack Box wall
 boards/*.js        one file per board; boards/index.js lists them
 tools/shoot.py     headless SwiftShader render rig → contact sheet
 index.html         player: board picker, auto-VJ, track/mic input, fullscreen, seamless-loop recorder
@@ -122,7 +124,7 @@ Ten track boards, one per song on the tapes (A sides then B sides), built from C
 | A1 | exit | eXit | Chrome tribal sigil, round hill door, red grid; door blows open on the drop | Ready for review |
 | A2 | sludge | Sludge | Moving copperplate engraving: hooded procession, gothic nave, black sun, gold only | Ready for review |
 | A3 | convex | Convex | Optical bench: chrome ferrofluid (spikes = bands), glass torus lens, op-art floor | Ready for review |
-| A4 | gotthat | Got That | Flock draws the six-dot smiley / Y / koi at pastel sunset, pillar ghosts, Sherm | Ready for review |
+| A4 | gotthat | Got That | The game's original six-dot clips, mixed live: two decks + overlay, 13 transitions, FX rack, section pacing (vj/mixer.js) | Ready for review |
 | A5 | heartmachine | Heart Machine | Heart in a chrome cage, tubes into horn-loaded birch cabinets, ECG | Ready for review |
 | B1 | breakofdawn | Break of Dawn | Zebra op-art mountains, night to sunrise over the track, cursor-hand ring | Ready for review |
 | B2 | pacmanflip | Pac Man Flip | Neon maze, cassette chomper, four Sherm chasers, flip on the drop (own cast only) | Ready for review |
@@ -130,6 +132,6 @@ Ten track boards, one per song on the tapes (A sides then B sides), built from C
 | B4 | exenterate | Exenterate | CT scan of a boombox; parts slide out on the drop | Ready for review |
 | B5 | viscous | Viscous | Honey, oil and cream under glass; drips; crown + comb on the drop | Ready for review |
 
-Lab demos (n = LAB, manual): marbled, murmuration, tectonic, orchard, chromatophore, cathedral, reliquary. Abyssal and Lichen were cut (Dec 2026).
+Lab demos (n = LAB, manual): gotthatsketch (ink sketchbook, Clint preferred the original), marbled, murmuration, tectonic, orchard, chromatophore, cathedral, reliquary. Abyssal and Lichen were cut (Dec 2026).
 
 IP line for Pac Man Flip: genre mechanics only. No Pac-Man character, ghosts, maze layout or logo.

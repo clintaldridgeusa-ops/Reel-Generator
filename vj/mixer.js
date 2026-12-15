@@ -1,0 +1,139 @@
+// REEL VJ mixer — a two-deck video mixer for Canvas2D clip sets (the game's Brack Box wall, grown up).
+// Deck A plays the current clip, deck B the incoming one, deck C an overlay layer in a blend mode.
+// Clips draw on 2D canvases at `res`× the wall size; the GPU does the transition, overlay, feedback and FX rack.
+// A director reads the track (hype, drops) and runs four sections — intro, build, peak, breakdown — each with its own
+// clip pool, cut speed, transition set and FX intensity. Hard cuts only on drops.
+import { build } from "../glsl/chunks.js";
+
+export const TRANS = ["fade", "dissolve", "iris", "melt", "punch", "slices", "diff", "wipe", "mosaic", "luma", "ripple", "glitch", "zoom"];
+export const BLENDS = ["screen", "multiply", "difference", "add", "overlay", "exclusion", "lighten"];
+
+const SECT = {
+  intro:     { gaps: [32, 32, 48], trans: ["fade", "dissolve", "luma", "ripple", "wipe"], dur: [3, 6], fx: .3, over: .25, fb: .35, kal: .1 },
+  build:     { gaps: [16, 16, 24, 32], trans: ["wipe", "slices", "iris", "melt", "mosaic", "dissolve", "ripple", "diff", "luma"], dur: [1.4, 3.2], fx: .65, over: .45, fb: .45, kal: .3 },
+  peak:      { gaps: [8, 8, 16, 16], trans: ["punch", "glitch", "slices", "diff", "iris", "zoom", "mosaic", "melt"], dur: [.35, 1.1], fx: 1, over: .55, fb: .55, kal: .4 },
+  breakdown: { gaps: [24, 32, 48], trans: ["fade", "luma", "ripple", "melt", "dissolve"], dur: [3, 7], fx: .35, over: .4, fb: .65, kal: .15 },
+};
+
+// ---------- pass 1: decks → transition → overlay → feedback (written to a ping-pong, so the next frame can feed back) ----------
+const MIX = build(`uniform sampler2D tA, tB, tC, tPrev; uniform float uK, uSeed, uOvA, uFb, uFz, uFr; uniform int uKind, uBlend, uKal; uniform vec3 uAcc;
+vec3 A(vec2 u){ return texture(tA,u).rgb; } vec3 B(vec2 u){ return texture(tB,u).rgb; }
+float inb(vec2 u){ return step(0.,u.x)*step(u.x,1.)*step(0.,u.y)*step(u.y,1.); }
+float lum(vec3 c){ return dot(c,vec3(.299,.587,.114)); }
+vec3 trans(vec2 uv){
+  float k=uK, E=k<.5?2.*k*k:1.-pow(-2.*k+2.,2.)/2., asp=uRes.x/uRes.y; vec2 p=(uv-.5)*vec2(asp,1.);
+  if(k>=1.) return B(uv);
+  if(uKind==0) return mix(A(uv),B(uv),E);                                                          // fade
+  if(uKind==1){ float h=h21(floor(uv*vec2(20.,9.))+uSeed); vec3 a=A(uv), b=B(uv);                 // dissolve: wall-sized blocks, edges flash difference
+    return h<E ? b : h<E+.06 ? abs(a-b) : a; }
+  if(uKind==2){ float R=E*1.35, d=length(p); vec3 c=d<R?B(uv):A(uv);                              // iris with an accent ring
+    return mix(c,uAcc,smoothstep(.006+.03*(1.-E),0.,abs(d-R))*step(E,.995)); }
+  if(uKind==3){ float n=h11(floor(uv.x*60.)+uSeed), off=max(0.,(1.-E*(1.+n))*1.2);                 // melt: columns drip down
+    return uv.y>=off ? B(vec2(uv.x,uv.y-off)) : A(uv); }
+  if(uKind==4){ float sb=.5+.5*E, sa=1.+E*2.5; vec2 ub=(uv-.5)/sb+.5, ua=(uv-.5)/sa+.5;             // punch: old frame flies at you, new one lands
+    return mix(B(ub)*inb(ub), A(ua), 1.-E); }
+  if(uKind==5){ float i=floor((1.-uv.y)*12.), kk=sat(E*1.6-i*.05), dir=mod(i,2.)<.5?-1.:1.;        // slices slide in from alternating sides
+    vec2 ub=vec2(uv.x-(1.-kk)*dir,uv.y); return inb(ub)>0. ? B(ub) : A(uv); }
+  if(uKind==6){ vec3 a=A(uv), b=B(uv), c=mix(a,abs(a-b),sin(E*PI)); return mix(c,b,E*E*E); }        // difference flash
+  if(uKind==7){ float n=uv.x*.75+(1.-uv.y)*.25+(vnoise(uv*vec2(9.,4.)+uSeed)-.5)*.18, th=E*1.4-.2;   // wipe: inked diagonal edge
+    vec3 c=n<th?B(uv):A(uv); return mix(c,uAcc,smoothstep(.02,0.,abs(n-th))*step(E,.995)); }
+  if(uKind==8){ float bs=1.+sin(E*PI)*42.; vec2 q=(floor(uv*uRes/bs)+.5)*bs/uRes;                    // mosaic up, swap, mosaic down
+    return E<.5 ? A(q) : B(q); }
+  if(uKind==9){ float l=lum(B(uv)), th=E*1.25-.12; vec3 c=l<th?B(uv):A(uv);                          // luma key: the new clip's shadows arrive first
+    return mix(c,uAcc,smoothstep(.04,0.,abs(l-th))*.7*step(E,.995)); }
+  if(uKind==10){ float d=length(p); vec2 off=normalize(p+1e-4)*sin(d*38.-E*24.)*.018*sin(E*PI);    // ripple
+    return mix(A(uv+off),B(uv+off),smoothstep(E*1.5-.35,E*1.5-.15,1.-d)); }
+  if(uKind==11){ float bd=floor(uv.y*26.), st=floor(E*14.), h=h21(vec2(bd,st+uSeed));                // glitch cut: rows tear, rgb splits, cut lands
+    float dx=(h-.5)*.35*sin(E*PI); vec2 u=uv+vec2(dx,0.); bool nb=h21(vec2(bd*1.7,st))<E;
+    vec3 c=vec3(nb?B(u+vec2(.01,0.)).r:A(u+vec2(.01,0.)).r, nb?B(u).g:A(u).g, nb?B(u-vec2(.01,0.)).b:A(u-vec2(.01,0.)).b); return c; }
+  vec3 c=vec3(0.); float z=sin(E*PI)*.25;                                                         // zoom blur through the cut
+  for(int i=0;i<10;i++){ vec2 u=(uv-.5)*(1.-z*float(i)/10.)+.5; c+=E<.5?A(u):B(u); } return c/10.;
+}
+vec3 blend(vec3 a, vec3 b){
+  if(uBlend==0) return 1.-(1.-a)*(1.-b);
+  if(uBlend==1) return a*b;
+  if(uBlend==2) return abs(a-b);
+  if(uBlend==3) return min(a+b,1.);
+  if(uBlend==4) return mix(2.*a*b,1.-2.*(1.-a)*(1.-b),step(.5,a));
+  if(uBlend==5) return a+b-2.*a*b;
+  return max(a,b); }
+void main(){ vec2 uv=vUv;
+  if(uKal>0 && uv.x>.5) uv.x=1.-uv.x;                       // mirror fold (left half onto the right)
+  if(uKal>1 && uv.y<.5) uv.y=1.-uv.y;                       // and top onto the bottom
+  vec3 c=trans(uv);
+  if(uOvA>0.) c=mix(c,blend(c,texture(tC,uv).rgb),uOvA);
+  if(uFb>0.){ float asp=uRes.x/uRes.y; vec2 q=(vUv-.5)*vec2(asp,1.); q=rot(uFr)*q/uFz; vec2 u=q/vec2(asp,1.)+.5;
+    vec3 pv=texture(tPrev,u).rgb*.92; c=mix(c,max(c,pv),uFb*(1.-.85*smoothstep(.45,.9,lum(c)))); }   // trails: last frame a little bigger, a little turned (held back on pale frames so they don't wash white)
+  o=vec4(c,1.); }`, ["hash", "noise"]);
+
+// ---------- pass 2: the FX rack, at screen resolution ----------
+const FX = build(`uniform sampler2D tSrc; uniform float uFx, uZoom, uSplit, uGhost, uGlitch, uGSeed, uHue, uStrobe, uFlash, uDim, uScan, uLines;
+vec3 hue(vec3 c, float a){ vec3 y=mat3(.299,.596,.211,.587,-.274,-.523,.114,-.322,.312)*c; float h=atan(y.z,y.y)+a, ch=length(y.yz);
+  return mat3(1.,1.,1.,.956,-.272,-1.106,.621,-.647,1.703)*vec3(y.x,ch*cos(h),ch*sin(h)); }
+void main(){ vec2 uv=(vUv-.5)*(1.-uZoom)+.5;
+  if(uGlitch>0.){ float bd=floor(uv.y*uLines/6.), h=h21(vec2(bd,uGSeed)); if(h<.22) uv.x+=(h21(vec2(bd*3.1,uGSeed+1.))-.5)*.14*uGlitch; }
+  vec2 s=vec2(uSplit,0.);
+  vec3 c=vec3(texture(tSrc,uv+s).r, texture(tSrc,uv).g, texture(tSrc,uv-s).b);
+  if(uGhost>0.) c=mix(c,abs(c-texture(tSrc,uv-vec2(uGhost*.012,0.)).rgb),.22*uGhost);
+  if(uHue!=0.) c=hue(c,uHue);
+  c+=uStrobe+uFlash;
+  c+=(h21(gl_FragCoord.xy+float(uFrame%97)*7.)-.5)*.11;                      // grain
+  c*=1.-uScan*step(fract(vUv.y*uLines/3.),.333);                             // the wall is still a screen
+  c*=1.-uDim;
+  o=vec4(max(c,0.),0.); }`, ["hash"]);
+
+const rngOf = s => () => (s = (s * 1664525 + 1013904223) >>> 0) / 4294967296;
+
+export function createMixer(E, set, opt = {}) {
+  const gx = E.gx, res = opt.res || 2, W = set.W, H = set.H, CW = W * res, CH = H * res;
+  const pM = gx.program(MIX, "vjMix"), pF = gx.program(FX, "vjFx");
+  const mk = () => { const c = document.createElement("canvas"); c.width = CW; c.height = CH; return c; };
+  const cv = { A: mk(), B: mk(), C: mk() }, tex = { A: gx.texture(null), B: gx.texture(null), C: gx.texture(null) };
+  const pp = gx.pingpong(CW, CH, { float: false });
+  const names = Object.keys(set.scenes), acc = (set.accents || ["#ff8a2a"]).map(h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255));
+  let vj = null, rnd = Math.random, lastDrop = null, hs = 0, fxS = .3, flashAt = -9, hadDrop = false;
+  const pick = (a) => a[rnd() * a.length | 0];
+  const draw = (k, name, v, P, hy, now, b, S) => { const c = cv[k], g = c.getContext("2d"); g.setTransform(res, 0, 0, res, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = "source-over"; g.shadowBlur = 0;
+    set.bind(g, v, S); g.save(); set.scenes[name](P, hy, now, b); g.restore();
+    if (v % 5 === 0) { g.globalCompositeOperation = "difference"; g.fillStyle = "#fff"; g.fillRect(0, 0, W, H); g.globalCompositeOperation = "source-over"; }   // some versions come out inverted
+    gx.upload(tex[k], c); };
+  const section = S => { const sinceDrop = S.drop * (S.bpm || 120) / 60;
+    if (hadDrop && sinceDrop < 32 && hs > .5) return "peak"; if (hs > .7) return "peak"; if (hs > .4) return "build"; return hadDrop ? "breakdown" : "intro"; };
+  const choose = hot => { const pool = names.filter(k => !vj.recent.includes(k) && k !== vj.over), p2 = hot ? pool.filter(k => set.hot.includes(k)) : pool, L = p2.length ? p2 : pool;
+    if (set.weight) { const w = L.map(set.weight), tot = w.reduce((a, c) => a + c, 0); let r = rnd() * tot; for (let i = 0; i < L.length; i++) { r -= w[i]; if (r <= 0) return L[i]; } } return pick(L); };
+  function go(t, S, hot, kind, dur) {
+    const X = SECT[vj.sect]; if (vj.nxt) { vj.cur = vj.nxt; vj.cv = vj.nv; vj.nxt = null; }
+    const n = choose(hot); vj.nxt = n; vj.nv = 1 + (rnd() * 1e6 | 0); vj.t0 = t; vj.kind = kind || pick(X.trans); vj.seed = rnd() * 100;
+    vj.dur = dur || X.dur[0] + rnd() * (X.dur[1] - X.dur[0]); vj.recent.push(n); if (vj.recent.length > Math.min(4, names.length - 2)) vj.recent.shift();
+    vj.fb = rnd() < X.fb ? .45 + rnd() * .4 : 0; vj.fz = 1.008 + rnd() * .035; vj.fr = (rnd() - .5) * .03; vj.kal = rnd() < X.kal ? 1 + (rnd() * 2 | 0) : 0;
+    vj.acc = pick(acc); vj.hue = vj.sect === "peak" && rnd() < .35 ? (rnd() - .5) * 1.2 : 0;
+    if (rnd() < X.over) { vj.over = null; vj.over = choose(false); vj.ov = 1 + (rnd() * 1e6 | 0); vj.om = BLENDS.indexOf(pick(set.blends || BLENDS)); vj.overTo = S.beat + 8 + (rnd() * 3 | 0) * 8; }
+  }
+  function reset(S) { rnd = rngOf((Math.floor(S.beat / 8) * 2654435761) >>> 0 || 7); const first = S.beat < 16 ? set.first : pick(names);
+    vj = { cur: first, cv: 1, nxt: null, nv: 0, t0: 0, dur: 1, kind: "fade", seed: 0, at: S.beat + 16 + (rnd() * 3 | 0) * 8, recent: [first], fb: 0, fz: 1.02, fr: 0, kal: 0, over: null, ov: 0, om: 0, overTo: 0, acc: acc[0], hue: 0, sect: "intro" };
+    lastDrop = S.drop; hs = S.hype; hadDrop = S.beat > 64; }
+  const api = {
+    progs: [pM, pF], get state() { return vj; },
+    frame(ctx, out) {
+      const { t, dt, S, c } = ctx; if (!vj) reset(S);
+      hs += (S.hype - hs) * Math.min(1, dt * 1.5); vj.sect = section(S); const X = SECT[vj.sect]; fxS += (X.fx - fxS) * Math.min(1, dt * .8);
+      const dropped = S.drop < lastDrop - .5; lastDrop = S.drop;
+      if (dropped) { hadDrop = true; vj.sect = "peak"; go(t, S, true, pick(["punch", "glitch", "slices", "iris", "zoom"]), .25 + rnd() * .3); vj.fb = .7; vj.at = S.beat + 32; flashAt = t; }
+      if (vj.over && S.beat >= vj.overTo) vj.over = null;
+      if (S.beat >= vj.at && !vj.nxt) { go(t, S, vj.sect === "peak" && rnd() < .5); vj.at = S.beat + pick(X.gaps); }
+      if (opt.force && set.scenes[opt.force()]) { vj.cur = opt.force(); vj.nxt = null; vj.over = null; }
+      const P = S.pulse, hy = S.hype, b = S.bass, now = t;
+      draw("A", vj.cur, vj.cv, P, hy, now, b, S); let k = 1;
+      if (vj.nxt) { k = Math.min(1, (t - vj.t0) / vj.dur); draw("B", vj.nxt, vj.nv, P, hy, now, b, S); }
+      if (vj.over) draw("C", vj.over, vj.ov, P, hy, now, b, S);
+      gx.pass(pM, pp.write, { ...c, uRes: [CW, CH], tA: tex.A, tB: vj.nxt ? tex.B : tex.A, tC: tex.C, tPrev: pp.read.tex, uK: vj.nxt ? k : 0, uKind: TRANS.indexOf(vj.kind), uSeed: vj.seed,
+        uOvA: vj.over ? .45 + .35 * Math.sin(now * .6) : 0, uBlend: vj.om, uFb: vj.fb * (.4 + .6 * hy), uFz: vj.fz, uFr: vj.fr, uKal: vj.kal, uAcc: vj.acc });
+      pp.swap(); if (vj.nxt && k >= 1) { vj.cur = vj.nxt; vj.cv = vj.nv; vj.nxt = null; }
+      const hard = P > .85 && hy > .6, gseed = Math.floor(t * 30);
+      gx.pass(pF, out, { ...c, tSrc: pp.read.tex, uFx: fxS, uZoom: .03 * P * fxS * hy, uSplit: (.0015 + .006 * P * hy) * fxS, uGhost: P > .7 && hy > .5 ? P * fxS : 0,
+        uGlitch: hard ? hy * fxS : 0, uGSeed: gseed, uHue: vj.hue * fxS * (.5 + .5 * Math.sin(t * .4)), uStrobe: (P > .9 && hy > .78 && S.beat % 2 === 0 && vj.sect === "peak") ? .12 * fxS : 0,
+        uFlash: Math.max(0, 1 - (t - flashAt) / .35) * .55, uDim: hy < .5 ? (.5 - hy) * .9 * (opt.dim ?? 1) : 0, uScan: .14, uLines: H });
+      return out; },
+  };
+  return api;
+}

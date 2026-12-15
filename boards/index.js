@@ -16,6 +16,7 @@ import orchard from "./orchard.js";
 import chromatophore from "./chromatophore.js";
 import cathedral from "./cathedral.js";
 import reliquary from "./reliquary.js";
+import gotthatsketch from "./gotthatsketch.js";
 export const TRACKS = [exit, sludge, convex, gotthat, heartmachine, breakofdawn, pacmanflip, catfilm, exenterate, viscous];
-export const LAB = [marbled, murmuration, tectonic, orchard, chromatophore, cathedral, reliquary].map(b => ({ ...b, n: "LAB", manual: true }));
+export const LAB = [marbled, murmuration, tectonic, orchard, chromatophore, cathedral, reliquary, gotthatsketch].map(b => ({ ...b, n: "LAB", manual: true }));
 export const BOARDS = [...TRACKS, ...LAB];

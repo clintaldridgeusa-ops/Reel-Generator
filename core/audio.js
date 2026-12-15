@@ -3,7 +3,7 @@
 // Output (AudioState): sub, bass, mid, high (0..1, auto-gained), level, kick (0/1 this frame), pulse (decays after kick),
 // beat (count), phase (0..1 within beat), bpm, hype (slow energy vs. recent max), drop (seconds since last drop), flux.
 export class AudioState {
-  constructor() { Object.assign(this, { sub: 0, bass: 0, mid: 0, high: 0, level: 0, kick: 0, pulse: 0, beat: 0, phase: 0, bpm: 120, hype: 0, drop: 99, flux: 0, t: 0 }); }
+  constructor() { Object.assign(this, { sub: 0, bass: 0, mid: 0, high: 0, level: 0, kick: 0, pulse: 0, beat: 0, phase: 0, bpm: 120, hype: 0, drop: 99, flux: 0, t: 0 }); this.spec = new Float32Array(18); } // spec: 18 log bands 40 Hz..14 kHz, 0..1, fast attack / slow fall
   uniforms() { return { uAud: [this.sub, this.bass, this.mid, this.high], uBeat: [this.beat, this.phase, this.pulse, this.hype], uDrop: this.drop }; }
 }
 
@@ -27,6 +27,7 @@ export class Analyzer {
     const sr = this.an.context.sampleRate, n = this.fq.length, lim = Math.ceil(180 / (sr / 2) * n); let fl = 0;
     for (let i = 1; i < lim; i++) { const v = this.fq[i] / 255; fl += Math.max(0, v - this.prev[i]); }
     for (let i = 0; i < n; i++) this.prev[i] = this.fq[i] / 255;
+    for (let k = 0; k < 18; k++) { const a = 40 * Math.pow(350, k / 18), b = 40 * Math.pow(350, (k + 1) / 18), m = this.band(a, b) * 1.6; S.spec[k] = Math.max(Math.pow(Math.min(1, m), 1.6), S.spec[k] - dt * 1.4); }
     this.fluxAvg = this.fluxAvg * .97 + fl * .03; S.flux = fl;
     const kick = fl > this.fluxAvg * 1.9 + .02 && t - this.lastKick > .22; S.kick = kick ? 1 : 0;
     if (kick) { const iv = t - this.lastKick; if (iv > .28 && iv < 1.1) this.iv = this.iv * .85 + iv * .15; this.lastKick = t; }
@@ -52,6 +53,7 @@ export class MockAudio {
     S.beat = b; S.phase = ph; S.pulse = Math.exp(-ph * 5) * (hy > .5 ? 1 : .5); S.kick = ph < 1 / 60 ? 1 : 0; S.bpm = this.bpm;
     S.sub = S.pulse * hy; S.bass = Math.max(S.pulse, .25) * hy; S.mid = (.35 + .3 * Math.sin(bt * .7)) * hy; S.high = ((bt * 2) % 1 < .1 ? .8 : .3) * hy;
     S.hype = hy; const dropB = Math.floor(bt / this.arc) * this.arc + this.arc * .55; S.drop = bt >= dropB ? (bt - dropB) * 60 / this.bpm : (bt + this.arc * .45) * 60 / this.bpm;
+    for (let k = 0; k < 18; k++) { const f = k / 17; S.spec[k] = Math.max(0, Math.min(1, (f < .3 ? S.bass : f < .7 ? S.mid : S.high) * (.6 + .4 * Math.sin(bt * 1.3 + k * 1.7)) + (Math.sin(bt * 7.1 + k * k) * .5 + .5) * .15 * hy)); }
     S.level = (S.bass + S.mid + S.high) / 3; S.t = t; return S; }
 }
 
