@@ -5,6 +5,7 @@ import { HeartMachineHard } from "../vj/heartmachine-hard.js";
 import { createMixer } from "../vj/mixer.js";
 import { HeartMachine3D } from "../vj/heartmachine3d.js";
 import { HeartMachineChrome } from "../vj/heartmachine-chrome.js";
+import { HeartMachineHero } from "../vj/heartmachine-hero.js";
 
 const CHROME = ["hmBox", "hmChrome", "hmInk", "hmSigilChip", "hmBone", "hmBillet", "hmArteries"];
 // cut Dec 2026 (flat, repetitive) or replaced by a chrome version: star, hex plates, triangles, collage, flat chip, flat mycelium, flat rig
@@ -15,9 +16,9 @@ export default {
   concept: "Black and bone with one violent accent (blood red, acid yellow, rust), everything printed and beaten up: halftone skulls, woodcut thorns, ink splatter, embossed doors that part on the drop, a laser robot, the caged heart. The bass shakes it, the breaks go black.",
   tech: "Canvas2D clips at 2x on decks A/B/C + live GLB 3D clips; GPU mix pass (16 transitions, blends, feedback, mirror fold); FX pass with hit mode (bass shake, kick punch, bar invert, pre-drop blackout); song-aware director.",
   post: { exposure: 1, tonemap: 0, gamma: [.4545, .4545, .4545], bloom: .25, halation: 0, vignette: .3, grain: 0, ca: 0, sat: 1 },
-  create(E) { const old = HeartMachineClips(), hard = HeartMachineHard(), g3 = HeartMachine3D(E.gx), gc = HeartMachineChrome(E.gx);
+  create(E) { const old = HeartMachineClips(), hard = HeartMachineHard(), g3 = HeartMachine3D(E.gx), HERO = ["hmBox", "hmChrome", "hmBillet"], gc = HeartMachineChrome(E.gx, HERO), gh = HeartMachineHero(E.gx);
     CUT.forEach(k => delete old.scenes[k]);
-    const gpu = { progs: [...g3.progs],   /* chrome programs are not waited on: their clips join as each one compiles */ ok: n => gc.clips[n] ? gc.ok(n) : g3.ok(n), clips: { ...g3.clips, ...gc.clips } };
+    const gpu = { progs: [...g3.progs],   /* chrome programs are not waited on: their clips join as each one compiles */ ok: n => gh.clips[n] ? gh.ok(n) : gc.clips[n] ? gc.ok(n) : g3.ok(n), clips: { ...g3.clips, ...gc.clips, ...gh.clips } };   /* hero models replace the raymarched box, heart and billet */
     const wt = { hmStar: .3, hmCollage: .4, hmSigil: .5, hmHex: .5, hmKnot: .6, hmMyco: .6 };
     const set = { W: old.W, H: old.H, scenes: { ...old.scenes, ...hard.scenes }, first: "hmDoors",
       bind(ctx, v, S) { old.bind(ctx, v, S); hard.bind(ctx, v, S); },

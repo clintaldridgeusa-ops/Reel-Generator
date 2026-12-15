@@ -46,6 +46,7 @@ vj/mixer.js        two-deck VJ mixer for Canvas2D + GPU clip sets: GPU transitio
 vj/*-clips.js      clip sets ported verbatim from the game's Brack Box wall
 vj/heartmachine-hard.js Heart Machine hard set: laser robot, halftone skull, woodcut mandala, toothed maw, ink splatter, embossed doors, white-label vinyl
 vj/heartmachine-chrome.js Heart Machine chrome set: raymarched studio clips (glass-box heart, chrome/circuit heart, sigil chip, bone mycelium, billet horn cabinet, chromoly arteries) + fluid ink; clips tonemap themselves (display-referred out)
+vj/heartmachine-hero.js Heart Machine hero models (tools/blender/hero.py → hbox/hbil/hchr): raster PBR-ish shading by material name (h_alu, h_chrome, h_acryl, h_heart…), mirrored floor reflection, 2-render AA; replaces raymarched hmBox/hmChrome/hmBillet
 vj/heartmachine3d.js live 3D caged heart, horn rig, octopus (cream ink on black paper, one accent)
 vj/gotthat3d.js    live 3D clips (mug head, koi rider, tube dancer + ghosts): ink-outlined cel shading, posed by the music
 core/mesh.js       own GLB reader, mat4 helpers, drawTree (pose nodes by name; wave/curl deform roots)

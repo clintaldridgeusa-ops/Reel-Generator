@@ -12,7 +12,7 @@ import { build } from "../glsl/chunks.js";
 import { Fluid } from "../sim/fluid.js";
 
 const CH = ["hash", "noise", "sdf", "rm", "cam", "light"];
-const STUDIO = `uniform float uP, uHy, uB, uDr, uPh, uBeatS, uV, uRot, uX; uniform vec3 uAcc;
+export const STUDIO = `uniform float uP, uHy, uB, uDr, uPh, uBeatS, uV, uRot, uX; uniform vec3 uAcc;
 const vec3 RED=vec3(1.,.07,.035);
 vec3 env(vec3 d){ vec3 c=vec3(.0012)+vec3(.16,.16,.17)*pow(sat(d.y*.8+.35),2.)+vec3(.03)*sat(-d.z)+vec3(.11,.11,.12)*pow(sat(d.z),3.);   /* broad overhead gradient so polished metal shows its form */
   c+=softbox(d,normalize(vec3(0.,1.,.35)),vec2(1.7,.2),vec3(4.2));                       // long top strip
@@ -228,8 +228,8 @@ const hex = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255);
 const ACC = ["#e81c1c", "#ffd21e", "#ff5a1a"].map(hex);
 const INKC = [[.9, .03, .02], [1, .7, .02], [1, .25, .02], [.5, .01, .01]];
 
-export function HeartMachineChrome(gx) {
-  const P = (src, nm) => gx.program(build(src, CH), nm);
+export function HeartMachineChrome(gx, skip = []) {
+  const P = (src, nm) => skip.includes(nm) ? null : gx.program(build(src, CH), nm);   // clips replaced elsewhere (hero models) are not compiled
   const pBox = P(BOX, "hmBox"), pChrome = P(CHROME, "hmChrome"), pChip = P(CHIP, "hmSigilChip"), pBone = P(BONE, "hmBone"), pBillet = P(BILLET, "hmBillet"), pArt = P(ARTS, "hmArteries");
   const pInk = gx.program(build(INK, ["hash"]), "hmInk");
   const fluid = new Fluid(gx, 128, 58, 960, 432), getFluid = () => fluid, fluidProgs = fluid.progs;   // built up front so its programs compile in parallel with the rest
@@ -266,6 +266,6 @@ export function HeartMachineChrome(gx) {
   };
   // each clip joins the pool once its own programs have finished compiling (the board itself starts on the 2D clips)
   const need = { hmBox: [pBox], hmChrome: [pChrome], hmSigilChip: [pChip], hmBone: [pBone], hmBillet: [pBillet], hmArteries: [pArt], hmInk: [pInk, ...fluidProgs] };
-  const ok = n => (need[n] || []).every(p => p.done && p.ok);
-  return { progs: [pBox, pChrome, pChip, pBone, pBillet, pArt, pInk, ...fluidProgs], ok, clips };
+  const ok = n => !skip.includes(n) && (need[n] || []).every(p => p.done && p.ok);
+  return { progs: [pBox, pChrome, pChip, pBone, pBillet, pArt, pInk, ...fluidProgs].filter(Boolean), ok, clips };
 }
