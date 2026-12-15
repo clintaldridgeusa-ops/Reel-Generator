@@ -5,7 +5,7 @@
 // clip pool, cut speed, transition set and FX intensity. Hard cuts only on drops.
 import { build } from "../glsl/chunks.js";
 
-export const TRANS = ["fade", "dissolve", "iris", "melt", "punch", "slices", "diff", "wipe", "mosaic", "luma", "ripple", "glitch", "zoom", "blinds", "doors", "ink"];
+export const TRANS = ["fade", "dissolve", "iris", "melt", "punch", "slices", "diff", "wipe", "mosaic", "luma", "ripple", "glitch", "zoom", "blinds", "doors", "ink", "flow", "chrome", "burn"];
 export const BLENDS = ["screen", "multiply", "difference", "add", "overlay", "exclusion", "lighten"];
 
 const SECT = {
@@ -52,6 +52,14 @@ vec3 trans(vec2 uv){
     return abs(uv.x-.5)<o ? B(uv) : mix(A(ua),vec3(0.),.25*E); }
   if(uKind==15){ float n=fbm2(uv*vec2(asp,1.)*3.+uSeed,5)+.35*(1.-length(p)), th=1.25-E*1.5;           // ink blot: the new clip bleeds in from the middle, inked edge
     vec3 c=n>th?B(uv):A(uv); return mix(c,vec3(.07,.06,.09),smoothstep(.035,0.,abs(n-th))*step(E,.995)); }
+  if(uKind==16){ vec2 w=vec2(fbm2(uv*vec2(asp,1.)*2.2+uSeed+E*1.3,4),fbm2(uv*vec2(asp,1.)*2.2+uSeed+7.3-E*1.3,4))-.5; float s=sin(E*PI);   // fluid fade: both clips flow, the new one bleeds in along the current
+    vec2 ua=uv+w*.16*s, ub=uv-w*.1*s; float n=fbm2((uv+w*.5)*vec2(asp,1.)*2.6+uSeed,5), th=E*1.35-.2;
+    vec3 c=mix(A(ua),B(ub),smoothstep(n-.07,n+.07,th)); return c+uAcc*exp(-abs(n-th)*38.)*.55*s; }
+  if(uKind==17){ float n=fbm2(vec2(uv.x*7.+uSeed,uSeed),3), off=max(0.,(1.-E*(1.25+n*.6))*1.15), y=uv.y-off;   // chrome melt: the old clip pours down, a mirror bead on its lip
+    vec3 c=uv.y>=off?B(vec2(uv.x,y)):A(uv); float lip=exp(-abs(uv.y-off)*uRes.y*.08)*step(.001,off)*step(E,.995);
+    return c*(1.-.6*lip)+vec3(.95,.96,1.)*lip*(.6+.4*sin(uv.x*90.+E*20.)); }
+  if(uKind==18){ float l=lum(A(uv))*.6+fbm2(uv*vec2(asp,1.)*4.+uSeed,4)*.7, th=E*1.5-.15, e=th-l;   // bloom burn: bright parts burn away first, edges glow white-hot to accent
+    vec3 c=e>0.?B(uv):A(uv); float g=exp(-abs(e)*24.)*step(E,.995); return c+mix(uAcc,vec3(1.,.95,.8),g*g)*g*1.6; }
   vec3 c=vec3(0.); float z=sin(E*PI)*.25;                                                         // zoom blur through the cut
   for(int i=0;i<10;i++){ vec2 u=(uv-.5)*(1.-z*float(i)/10.)+.5; c+=E<.5?A(u):B(u); } return c/10.;
 }
@@ -111,7 +119,7 @@ export function createMixer(E, set, opt = {}) {
   const measure = (c, key) => { if (LUM[key] !== undefined) return; pg.drawImage(c, 0, 0, 16, 8); const d = pg.getImageData(0, 0, 16, 8).data; let s = 0; for (let i = 0; i < d.length; i += 4) s += .299 * d[i] + .587 * d[i + 1] + .114 * d[i + 2]; LUM[key] = s / (d.length / 4) / 255; };
   const inv = (name, v) => v % 5 === 0 && !(set.noInv || []).includes(name) && !(LUM[name + "|i"] > .72);
   const lumOf = (name, v) => LUM[name + (inv(name, v) ? "|i" : "|n")];
-  const bags = {}; const bagPick = sect => { const X = SECT[sect]; let b = bags[sect]; if (!b || !b.length) { b = bags[sect] = X.trans.slice().sort(() => rnd() - .5); if (vj && b[b.length - 1] === vj.kind) b.unshift(b.pop()); } return b.pop(); };
+  const bags = {}; const bagPick = sect => { const X = SECT[sect]; let b = bags[sect]; if (!b || !b.length) { b = bags[sect] = (set.transOnly || X.trans.concat(set.transAdd || [])).slice().sort(() => rnd() - .5); if (vj && b[b.length - 1] === vj.kind) b.unshift(b.pop()); } return b.pop(); };
   const draw = (k, name, v, P, hy, now, b, S) => {
     if (gpu.clips[name]) { const T = gpuTarget(k); gpu.clips[name](T, { P, hy, now, b, v, beat: S.beat, phase: S.phase, S }); tx[k] = T.tex; return; }
     tx[k] = tex[k]; const c = cv[k], g = c.getContext("2d"); g.setTransform(res, 0, 0, res, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = "source-over"; g.shadowBlur = 0;
@@ -125,7 +133,7 @@ export function createMixer(E, set, opt = {}) {
   function go(t, S, hot, kind, dur) {
     const X = SECT[vj.sect]; if (vj.nxt) { vj.cur = vj.nxt; vj.cv = vj.nv; vj.nxt = null; }
     const n = vj.forceNext && vj.forceNext !== vj.cur ? vj.forceNext : choose(hot, S); vj.forceNext = null; vj.nxt = n; vj.nv = 1 + (rnd() * 1e6 | 0); vj.t0 = t; vj.kind = kind || bagPick(vj.sect); vj.seed = rnd() * 100;
-    vj.dur = dur || X.dur[0] + rnd() * (X.dur[1] - X.dur[0]); vj.recent.push(n); if (vj.recent.length > Math.min(4, names.length - 2)) vj.recent.shift();
+    vj.dur = dur || X.dur[0] + rnd() * (X.dur[1] - X.dur[0]); vj.recent.push(n); if (vj.recent.length > Math.min(set.recentN || 4, names.length - 2)) vj.recent.shift();
     fxRoll(X, n); vj.acc = pick(acc);
     vj.over = null; if (rnd() < X.over && !busy.includes(n)) { const op = names.filter(k => k !== n && k !== vj.cur && !busy.includes(k) && S.beat >= (minBeat[k] || 0) && (!gpu.clips[k] || gpu.ok(k))), o = op.length ? pick(op) : null; if (o) { vj.over = o; vj.ov = 1 + (rnd() * 1e6 | 0); vj.om = BLENDS.indexOf(pick(set.blends || BLENDS)); vj.overTo = S.beat + 8 + (rnd() * 3 | 0) * 8; } }
   }

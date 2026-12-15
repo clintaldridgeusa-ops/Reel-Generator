@@ -218,7 +218,47 @@ export function HeartMachineHard() {
     g.fillStyle = "#333"; g.beginPath(); g.arc(ax, ay, 16, 0, 7); g.fill(); g.strokeStyle = "#888"; g.lineWidth = 1.5; g.stroke(); g.fillStyle = acc(); g.fillRect(ax + Math.cos(ta) * 150 - 6, ay + Math.sin(ta) * 150 - 4, 14, 9);
     scratches(.1); grit(140, .08); }
 
-  return { W, H, scenes: { hmLaser, hmSkull, hmMandala, hmMaw, hmSplat, hmDoors, hmVinyl },
-    hot: ["hmLaser", "hmSkull", "hmMaw", "hmSplat", "hmDoors", "hmMandala"],
+
+  /* ---------- 8. ENGRAVED PRINT: an exploded horn speaker engraved on acid-yellow stock; the parts spread along the axis with the bass ---------- */
+  function hatch(path, ang, gap, w, col) { g.save(); path(); g.clip(); g.strokeStyle = col || BLK; g.lineWidth = w || .7; const c = Math.cos(ang), s = Math.sin(ang);
+    g.beginPath(); for (let k = -W; k < W * 1.5; k += gap) { g.moveTo(k * c - (-H) * s, k * s + (-H) * c); g.lineTo(k * c - (H * 2) * s, k * s + (H * 2) * c); } g.stroke(); g.restore(); }
+  function hmEngrave(P, hy, now, b) {
+    const PAP = v % 2 ? "#f3c614" : "#ffd21e"; g.fillStyle = PAP; g.fillRect(0, 0, W, H);
+    const dE = dropEnv(1.5, 3), ex = .12 + b * .55 + kickPop() * .12 * hy + dE * .9, ph = L.phase;
+    const ox = 40 + Math.sin(now * .09) * 8, oy = 140 + Math.sin(now * .13) * 5, ang = -.2, ca = Math.cos(ang), sa = Math.sin(ang);
+    const at = d => [ox + d * ca, oy + d * sa];
+    g.save(); g.setLineDash([6, 4, 1, 4]); g.strokeStyle = "rgba(11,10,9,.55)"; g.lineWidth = .7; g.beginPath(); g.moveTo(...at(-30)); g.lineTo(...at(560)); g.stroke(); g.restore();   // the construction axis
+    const parts = [], step = 38 + 30 * Math.min(1.3, ex);
+    const put = (i, fn) => { const [x, y] = at(20 + i * step); g.save(); g.translate(x, y); g.rotate(ang); fn(); g.restore(); parts.push([x, y]); };
+    // 1 cabinet back: an open box in profile with hatched walls
+    put(0, () => { const r = () => { g.beginPath(); g.rect(-30, -58, 22, 116); }; hatch(r, .8, 3, .6); g.strokeStyle = BLK; g.lineWidth = 1.6; r(); g.stroke(); g.lineWidth = .8; g.strokeRect(-26, -54, 14, 108); });
+    // 2 magnet: stacked rings, crosshatched
+    put(1, () => { for (let k = 0; k < 3; k++) { const r = () => { g.beginPath(); g.rect(-9 + k * 7, -30 + k * 2, 6, 60 - k * 4); }; hatch(r, k % 2 ? .6 : -.6, 2.2, .6); g.strokeStyle = BLK; g.lineWidth = 1.2; r(); g.stroke(); } });
+    // 3 cone: the 15in driver in profile, an ellipse face with surround rings
+    put(2, () => { g.strokeStyle = BLK; g.lineWidth = 1.4; g.beginPath(); g.moveTo(-14, -10); g.lineTo(10, -46); g.moveTo(-14, 10); g.lineTo(10, 46); g.stroke();
+      const e = () => { g.beginPath(); g.ellipse(10, 0, 9, 46, 0, 0, 7); }; hatch(e, 1.2, 2.6, .5); g.lineWidth = 1.6; e(); g.stroke(); g.lineWidth = .7; for (let r = 1; r < 4; r++) { g.beginPath(); g.ellipse(10, 0, 9 - r * 2, 46 - r * 11, 0, 0, 7); g.stroke(); }
+      g.fillStyle = BLK; g.beginPath(); g.ellipse(-12, 0, 4, 10, 0, 0, 7); g.fill(); });
+    // 4 compression driver: a can with fins, the one part that takes the accent on the drop
+    put(3, () => { const r = () => { g.beginPath(); g.rect(-12, -18, 24, 36); }; if (dE > .05 || hy > .7) { g.fillStyle = v % 3 === 1 ? RUST : RED; g.globalAlpha = Math.max(dE, (hy - .7) * 2 * kickPop()); r(); g.fill(); g.globalAlpha = 1; }
+      hatch(r, 0, 2.4, .6); g.strokeStyle = BLK; g.lineWidth = 1.5; r(); g.stroke(); for (let k = -15; k <= 15; k += 5) { g.beginPath(); g.moveTo(-16, k); g.lineTo(-12, k); g.stroke(); } g.strokeRect(12, -6, 8, 12); });
+    // 5 horn: a flaring waveguide drawn with engraved contour lines
+    put(4, () => { g.strokeStyle = BLK; g.lineWidth = 1.5; const fl = x => 6 + Math.pow(x / 70, 2.2) * 44; g.beginPath(); for (let x = 0; x <= 70; x += 2) g.lineTo(x, -fl(x)); for (let x = 70; x >= 0; x -= 2) g.lineTo(x, fl(x)); g.closePath(); g.stroke();
+      g.lineWidth = .6; for (let x = 4; x < 70; x += 4) { g.beginPath(); g.moveTo(x, -fl(x)); g.quadraticCurveTo(x + 3, 0, x, fl(x)); g.stroke(); } });
+    // 6 grille: perforated plate seen edge-on plus a face-on inset
+    put(5.4, () => { g.strokeStyle = BLK; g.lineWidth = 1.4; g.strokeRect(-3, -60, 6, 120); g.fillStyle = BLK; for (let y = -54; y < 56; y += 7) for (let x = 10; x < 46; x += 7) { g.beginPath(); g.arc(x, y, 1.6, 0, 7); g.fill(); } g.strokeRect(6, -58, 44, 116); });
+    // callouts: numbered circles on leader lines, numbers only
+    g.font = "bold 10px Georgia,serif"; g.textAlign = "center"; g.textBaseline = "middle";
+    parts.forEach(([x, y], i) => { const up = i % 2 === 0, lx = x + 14, ly = up ? Math.max(22, y - 76) : Math.min(H - 22, y + 76); g.strokeStyle = BLK; g.lineWidth = .6; g.beginPath(); g.moveTo(x, y + (up ? -30 : 30)); g.lineTo(lx, ly + (up ? 8 : -8)); g.stroke();
+      g.beginPath(); g.arc(lx, ly, 8, 0, 7); g.fillStyle = PAP; g.fill(); g.stroke(); g.fillStyle = BLK; g.fillText(String(i + 1), lx, ly + .5); });
+    g.textAlign = "left"; g.textBaseline = "alphabetic";
+    // plate border, registration ticks, and a dimension line that stretches with the explode
+    g.strokeStyle = BLK; g.lineWidth = 2; g.strokeRect(6, 6, W - 12, H - 12); g.lineWidth = .6; g.strokeRect(10, 10, W - 20, H - 20);
+    const [x0, y0] = at(-10), [x1, y1] = at(20 + 5.4 * step + 50); g.beginPath(); g.moveTo(x0, y0 + 30); g.lineTo(x1, y1 + 30); g.stroke();
+    for (const [x, y] of [[x0, y0], [x1, y1]]) { g.beginPath(); g.moveTo(x, y + 24); g.lineTo(x, y + 36); g.stroke(); }
+    // ink sits a little heavy on the downbeat, like a press
+    g.fillStyle = `rgba(11,10,9,${.03 + .05 * Math.exp(-ph * 7) * hy})`; g.fillRect(0, 0, W, H); grit(120, .12); }
+
+  return { W, H, scenes: { hmLaser, hmSkull, hmMandala, hmMaw, hmSplat, hmDoors, hmVinyl, hmEngrave },
+    hot: ["hmLaser", "hmSkull", "hmMaw", "hmSplat", "hmDoors", "hmMandala", "hmEngrave"],
     bind(ctx, variant, S) { g = ctx; v = variant; L.beat = S.beat; L.phase = S.phase ?? 0; L.bass = S.bass; L.drop = S.drop; L.hype = S.hype; L.sect = S.sect || ""; } };
 }
