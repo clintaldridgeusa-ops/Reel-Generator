@@ -48,7 +48,7 @@ const SKY = [["#8f8ae0", "#ffb8d8", "#fff1c8"], ["#6a5ab8", "#ff9ab8", "#ffd27a"
 
 export function GotThat3D(gx) {
   const pMesh = gx.program(FS, "gt3dMesh", VS), pBg = gx.program(BG, "gt3dBg"), models = {};
-  const files = { mug: "assets/3d/mug.glb", koi: "assets/3d/koi.glb", tube: "assets/3d/tube.glb" };
+  const files = { mug: "assets/3d/mug.glb.js", koi: "assets/3d/koi.glb.js", tube: "assets/3d/tube.glb.js" };
   const base = new URL("../", import.meta.url).href;
   const loading = Promise.all(Object.entries(files).map(([k, f]) => loadGLB(gx, base + f).then(m => models[k] = m).catch(e => console.warn("[REEL] 3D model", k, e))));
   const cam = (eye, at, asp, fov = .55) => { const V = M4.look(eye, at), P = M4.persp(fov, asp, .1, 60); return { uVP: M4.mul(P, V), uCamP: eye }; };

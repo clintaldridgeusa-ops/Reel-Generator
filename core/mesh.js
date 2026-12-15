@@ -30,7 +30,10 @@ const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a
 // ---------- GLB reader ----------
 const COMP = { 5126: Float32Array, 5123: Uint16Array, 5125: Uint32Array, 5121: Uint8Array }, NC = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4 };
 export async function loadGLB(gx, url) {
-  const buf = await (await fetch(url)).arrayBuffer(), dv = new DataView(buf);
+  // url: a .glb, or a .glb.js module whose default export is the GLB in base64 (tools/glb2js.py)
+  let buf; if (url.endsWith(".js")) { const b64 = (await import(url)).default, bin = atob(b64), u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i); buf = u8.buffer; }
+  else buf = await (await fetch(url)).arrayBuffer();
+  const dv = new DataView(buf);
   if (dv.getUint32(0, true) !== 0x46546C67) throw new Error("not a GLB: " + url);
   let off = 12, json = null, bin = null;
   while (off < buf.byteLength) { const len = dv.getUint32(off, true), type = dv.getUint32(off + 4, true);

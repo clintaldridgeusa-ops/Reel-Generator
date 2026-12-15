@@ -1,5 +1,5 @@
 # Builds Clint's Got That characters in Blender (headless) and exports one GLB per character.
-# Run: python tools/blender/gotthat_chars.py   (needs the `bpy` wheel, Blender 4.x/5.x)
+# Run: python tools/blender/gotthat_chars.py && python3 tools/glb2js.py   (needs the `bpy` wheel, Blender 4.x/5.x)
 # Every object's origin is its joint, so the engine can pose it by rotating nodes. Materials carry flat base colours;
 # the engine does the ink-and-cel shading. Faces are geometry (six dots + a smile), no textures.
 import bpy, bmesh, math, os, sys
@@ -61,7 +61,7 @@ def face6(prefix, parent, cx, cz, front_y, dx=.13, dz=.12, r=.055, smile=.2, sm_
     for i, (x, z) in enumerate([(-dx, dz), (dx, dz), (-dx, 0), (dx, 0), (-dx, -dz), (dx, -dz)]):
         sph(f"{prefix}_dot{i}", r, (cx + x, front_y, cz + z), "ink", scale=(1, .45, 1), parent=parent, seg=16)
     sz = cz - dz * 1.6 if sm_z is None else sm_z
-    tor(f"{prefix}_smile", smile, r * .42, (cx, front_y, sz + smile * .9), "ink", rot=(math.pi / 2, 0, 0), arc=(-math.pi * .82, -math.pi * .18), parent=parent)
+    tor(f"{prefix}_smile", smile, r * .42, (cx, front_y - .01, sz + smile * .45), "ink", rot=(math.pi / 2, 0, 0), arc=(-math.pi * .82, -math.pi * .18), parent=parent)
 def export(name):
     bpy.ops.object.select_all(action="SELECT")
     bpy.ops.export_scene.gltf(filepath=os.path.join(OUT, name + ".glb"), export_format="GLB", export_apply=True, export_yup=True,
