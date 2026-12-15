@@ -17,7 +17,7 @@ export default {
   post: { exposure: 1, tonemap: 0, gamma: [.4545, .4545, .4545], bloom: .25, halation: 0, vignette: .3, grain: 0, ca: 0, sat: 1 },
   create(E) { const old = HeartMachineClips(), hard = HeartMachineHard(), g3 = HeartMachine3D(E.gx), gc = HeartMachineChrome(E.gx);
     CUT.forEach(k => delete old.scenes[k]);
-    const gpu = { progs: [...g3.progs, ...gc.progs], ok: n => gc.clips[n] ? gc.ok(n) : g3.ok(n), clips: { ...g3.clips, ...gc.clips } };
+    const gpu = { progs: [...g3.progs],   /* chrome programs are not waited on: their clips join as each one compiles */ ok: n => gc.clips[n] ? gc.ok(n) : g3.ok(n), clips: { ...g3.clips, ...gc.clips } };
     const wt = { hmStar: .3, hmCollage: .4, hmSigil: .5, hmHex: .5, hmKnot: .6, hmMyco: .6 };
     const set = { W: old.W, H: old.H, scenes: { ...old.scenes, ...hard.scenes }, first: "hmDoors",
       bind(ctx, v, S) { old.bind(ctx, v, S); hard.bind(ctx, v, S); },

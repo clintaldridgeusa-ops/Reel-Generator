@@ -33,11 +33,11 @@ float heartSD(vec3 p){ vec3 q=p; q.x=abs(q.x); q.z*=1.35; q.xy=rot(-.05)*q.xy;  
   float d=smin(length(q-vec3(.12,.06,0.))-.21,sdRCone(q,vec3(.11,.03,0.),vec3(0.,-.34,0.),.2,.03),.12); return smin(d,length(q-vec3(0.,-.02,0.))-.2,.1); }
 float sdBoxFrame(vec3 p,vec3 b,float e){ p=abs(p)-b; vec3 q=abs(p+e)-e;
   return min(min(length(max(vec3(p.x,q.y,q.z),0.))+min(max(p.x,max(q.y,q.z)),0.),length(max(vec3(q.x,p.y,q.z),0.))+min(max(q.x,max(p.y,q.z)),0.)),length(max(vec3(q.x,q.y,p.z),0.))+min(max(q.x,max(q.y,p.z)),0.)); }
-vec3 metal(vec3 rd, vec3 n, float c, vec3 tint, float brush){ vec3 rf=reflect(rd,n); vec3 e=env(rf)*(1.-brush)+(env(normalize(rf+vec3(.09,0.,0.)))+env(normalize(rf-vec3(.09,0.,0.))))*.5*brush; return e*tint*fres(c,.55); }
+vec3 metal(vec3 rd, vec3 n, float c, vec3 tint, float brush){ vec3 rf=reflect(rd,n); return env(normalize(rf+vec3(0.,brush*.12,0.)))*(1.-brush*.35)*tint*fres(c,.55); }   /* one env() per call: it is inlined at every call site */
 `;
 // floor reflection + fog + per-clip post; each clip supplies map(), shade(), floorGlow(), post()
 const MAIN = (tmax, steps, fog, floorRef = .9) => `
-uniform float uAA;
+uniform float uW; uniform vec2 uJit;
 vec3 render(vec2 uv){ vec3 ro=uCamPos, rd=camRay(uv); vec3 col=env(rd)*.006; float tHit=1e9;
   vec2 h=march(ro,rd,${tmax.toFixed(1)},.9,${steps});
   if(h.x>0.){ vec3 p=ro+rd*h.x; tHit=h.x;
@@ -46,10 +46,7 @@ vec3 render(vec2 uv){ vec3 ro=uCamPos, rd=camRay(uv); vec3 col=env(rd)*.006; flo
     else col=shade(p,rd,h.y);
     col=mix(col,vec3(0.),1.-exp(-h.x*${fog.toFixed(3)})); }
   return post(col,ro,rd,tHit,uv); }
-void main(){ vec2 uv=UV(); vec3 col;
-  if(uAA>1.5){ vec2 e=vec2(.25,-.125)/uRes.y; col=aces(render(uv+e)*1.15)+aces(render(uv+vec2(-e.y,e.x)*2.-e)*1.15); col*=.5;   /* 2 rotated-grid samples, resolved after the tonemap so bright edges don't alias */
-    col*=1.-.3*dot(uv,uv); o=vec4(pow(col,vec3(1./2.2)),1.); return; }
-  col=render(uv); o=vec4(outc(col,uv),1.); }`;
+void main(){ vec2 uv=UV(); vec3 col=render(uv+uJit/uRes.y); col=aces(col*1.15)*(1.-.3*dot(uv,uv)); o=vec4(pow(col,vec3(1./2.2))*uW,1.); }`;
 
 /* ---------------- hmBox: the Heart Machine ---------------- */
 const BOX = STUDIO + `
@@ -187,11 +184,11 @@ vec2 map(vec3 p){ vec2 r=vec2(p.y,9.); vec3 q=p-vec3(0.,.75,0.); q.xz=rot(uRot)*
   vec3 mq=q-vec3(0.,-.32,.5+ex*.95); r=opU(r,vec2(min(sdCyl(mq.xzy,.14,.06),sdCyl(mq.xzy-vec3(0.,.09,0.),.06,.05)),1.));   // magnet
   vec3 cq=q-vec3(0.,.3,.62+ex*.7); r=opU(r,vec2(min(sdCyl(cq.xzy,.08,.07),sdTorus(cq.xzy,vec2(.08,.012))),1.));             // compression driver
   vec3 gq=q-vec3(0.,0.,.58+ex*1.35); float grille=max(sdRBox(gq,vec3(.4,.68,.012),.01),-sdRBox(gq-vec3(0.,.3,0.),vec3(.3,.18,.05),.02));
-  vec2 gc=mod(gq.xy+.03,.06)-.03; grille=max(grille,-(length(gc)-.018)); r=opU(r,vec2(grille*.6,3.));   /* the perforations break the bound, so step short */
+  vec2 gc=mod(gq.xy+.03,.06)-.03; grille=max(grille,-(length(gc)-.018)); r=opU(r,vec2(grille*.45,3.));   /* the perforations break the bound, so step short */
   r=opU(r,vec2(sdCyl((q-vec3(sign(q.x)*.37,sign(q.y)*.65,.52)).xzy,.018,.012),4.));   // torx screws in the corners
   return r; }
 vec3 shade(vec3 p, vec3 rd, float m){ vec3 n=calcN(p,.0012); float c=max(dot(-rd,n),0.); float ao=calcAO(p,n,.04);
-  if(m==1.){ vec3 col=metal(rd,n,c,vec3(.95,.96,1.),.6)*ao*1.5; float brush=.9+.1*sin(dot(p,vec3(300.,0.,170.))); return col*brush; }
+  if(m==1.){ vec3 col=(metal(rd,n,c,vec3(.95,.96,1.),.35)*2.2+vec3(.035)*(.5+.5*n.y))*ao; float brush=.9+.1*sin(dot(p,vec3(300.,0.,170.))); return col*brush; }
   if(m==2.){ vec3 col=vec3(.008)+env(reflect(rd,n))*.2; float rings=.5+.5*sin(length(p.xy-vec2(0.,.43))*160.); col+=vec3(.01)*rings; col+=uAcc*uB*.4*pow(1.-c,2.); return col*ao; }
   if(m==3.) return metal(rd,n,c,vec3(.8,.81,.85),.5)*ao*1.3;
   return metal(rd,n,c,vec3(.6),.2); }
@@ -235,26 +232,28 @@ export function HeartMachineChrome(gx) {
   const P = (src, nm) => gx.program(build(src, CH), nm);
   const pBox = P(BOX, "hmBox"), pChrome = P(CHROME, "hmChrome"), pChip = P(CHIP, "hmSigilChip"), pBone = P(BONE, "hmBone"), pBillet = P(BILLET, "hmBillet"), pArt = P(ARTS, "hmArteries");
   const pInk = gx.program(build(INK, ["hash"]), "hmInk");
-  let fluid = null; const getFluid = () => fluid || (fluid = new Fluid(gx, 128, 58, 960, 432));
-  const fluidProgs = new Fluid(gx, 2, 2, 2, 2).progs;   // compile the solver up front (tiny throwaway instance)
+  const fluid = new Fluid(gx, 128, 58, 960, 432), getFluid = () => fluid, fluidProgs = fluid.progs;   // built up front so its programs compile in parallel with the rest
   const beat2 = ph => Math.exp(-ph * 9) + .6 * (ph > .2 ? Math.exp(-(ph - .2) * 9) : 0);
-  const common = (T, a, extra) => ({ uRes: [T.w, T.h], uTime: a.now, uFrame: 0, uP: a.P, uHy: a.hy, uB: a.b, uDr: a.S.drop < 900 ? a.S.drop : 99, uPh: a.phase, uAcc: ACC[a.v % 3], uV: a.now, uRot: 0, uX: a.beat + a.phase, uBeatS: 1, uAA: a.aa || 1, ...extra });
+  const common = (T, a, extra) => ({ uRes: [T.w, T.h], uTime: a.now, uFrame: 0, uP: a.P, uHy: a.hy, uB: a.b, uDr: a.S.drop < 900 ? a.S.drop : 99, uPh: a.phase, uAcc: ACC[a.v % 3], uV: a.now, uRot: 0, uX: a.beat + a.phase, uBeatS: 1, ...extra });
   const cam = (pos, ta, focal = 1.6, roll = 0) => ({ uCamPos: pos, uCamTa: ta, uCamLens: [focal, roll] });
   const shake = (a, k) => { const d = a.S.drop < 900 ? Math.exp(-a.S.drop * 4) : 0, s = (a.P * a.hy * .015 + d * .06) * k; return [(Math.random() - .5) * s, (Math.random() - .5) * s, 0]; };
   const add = (u, v) => u.map((x, i) => x + v[i]);
+  // supersampling as two cheap passes (a 2-sample loop in one shader doubles the inlined raymarch and the compile time)
+  const rm = (p, T, a, u) => { if ((a.aa || 1) < 2) return gx.pass(p, T, { ...u, uW: 1, uJit: [0, 0] });
+    gx.pass(p, T, { ...u, uW: .5, uJit: [.25, -.25] }); gx.pass(p, T, { ...u, uW: .5, uJit: [-.25, .25] }, "add"); };
   let lastBeat = -1, lastDrop = 999;
   const clips = {
     hmBox(T, a) { const o = Math.sin(a.now * .13) * .5, R = 5.4 - a.hy * .5 - a.P * .08;
-      gx.pass(pBox, T, { ...common(T, a, { uBeatS: 1 + beat2(a.phase) * (.04 + .06 * a.hy), uAcc: ACC[0] }), ...cam(add([Math.sin(o) * R, 1.35 + Math.sin(a.now * .21) * .18, Math.cos(o) * R], shake(a, 1)), [0, 1.15, 0], 1.5) }); },
+      rm(pBox, T, a, { ...common(T, a, { uBeatS: 1 + beat2(a.phase) * (.04 + .06 * a.hy), uAcc: ACC[0] }), ...cam(add([Math.sin(o) * R, 1.35 + Math.sin(a.now * .21) * .18, Math.cos(o) * R], shake(a, 1)), [0, 1.15, 0], 1.5) }); },
     hmChrome(T, a) { const R = 3.2 - a.hy * .3;
-      gx.pass(pChrome, T, { ...common(T, a, { uBeatS: 1 + beat2(a.phase) * .05 * (.5 + a.hy), uRot: -.5 + Math.sin(a.now * .25) * .45 }), ...cam(add([.3, 1.45, R], shake(a, 1)), [0, 1.3, 0], 1.7) }); },
+      rm(pChrome, T, a, { ...common(T, a, { uBeatS: 1 + beat2(a.phase) * .05 * (.5 + a.hy), uRot: -.5 + Math.sin(a.now * .25) * .45 }), ...cam(add([.3, 1.45, R], shake(a, 1)), [0, 1.3, 0], 1.7) }); },
     hmSigilChip(T, a) { const t = a.now * .08;
-      gx.pass(pChip, T, { ...common(T, a), ...cam(add([Math.sin(t) * 1.2, 2.1 - a.hy * .3, 1.4 + Math.cos(t) * .3], shake(a, .6)), [0, 0, 0], 1.45, Math.sin(a.now * .1) * .08) }); },
-    hmBone(T, a) { gx.pass(pBone, T, { ...common(T, a, { uRot: Math.sin(a.now * .15) * .5 }), ...cam(add([0, 1.3, 4.2 - a.hy * .4], shake(a, .8)), [0, 1.15, 0], 1.6) }); },
+      rm(pChip, T, a, { ...common(T, a), ...cam(add([Math.sin(t) * 1.2, 2.1 - a.hy * .3, 1.4 + Math.cos(t) * .3], shake(a, .6)), [0, 0, 0], 1.45, Math.sin(a.now * .1) * .08) }); },
+    hmBone(T, a) { rm(pBone, T, a, { ...common(T, a, { uRot: Math.sin(a.now * .15) * .5 }), ...cam(add([0, 1.3, 4.2 - a.hy * .4], shake(a, .8)), [0, 1.15, 0], 1.6) }); },
     hmBillet(T, a) { const d = a.S.drop < 900 ? a.S.drop : 99, ex = Math.min(1.4, a.b * .45 + a.P * .12 * a.hy + (d < 4 ? Math.exp(-d * .8) * .9 : 0));
-      gx.pass(pBillet, T, { ...common(T, a, { uRot: -.4 + Math.sin(a.now * .12) * .25, uX: ex }), ...cam(add([.9, 1.05, 3.3], shake(a, .7)), [.2, .75, 0], 1.6) }); },
+      rm(pBillet, T, a, { ...common(T, a, { uRot: -.4 + Math.sin(a.now * .12) * .25, uX: ex }), ...cam(add([.9, 1.05, 3.3], shake(a, .7)), [.2, .75, 0], 1.6) }); },
     hmArteries(T, a) { const x = a.now * (.25 + .5 * a.hy);
-      gx.pass(pArt, T, { ...common(T, a), ...cam(add([x, 1.4 + Math.sin(a.now * .3) * .2, 1.9], shake(a, 1)), [x + 1.2, 1.15, 0], 1.45, Math.sin(a.now * .2) * .1) }); },
+      rm(pArt, T, a, { ...common(T, a), ...cam(add([x, 1.4 + Math.sin(a.now * .3) * .2, 1.9], shake(a, 1)), [x + 1.2, 1.15, 0], 1.45, Math.sin(a.now * .2) * .1) }); },
     hmInk(T, a) { const F = getFluid(), c = { uRes: [128, 58], uTime: a.now, uFrame: 0 }, S = a.S, bt = Math.floor(S.beat);
       const col = k => INKC[k % INKC.length].map(x => x * (1.2 + a.hy));
       if (S.drop < lastDrop - .5) for (let k = 0; k < 9; k++) { const an = k / 9 * Math.PI * 2; F.splat(c, .5, .5, Math.cos(an) * 900, Math.sin(an) * 900, col(k), .006); }
@@ -265,5 +264,8 @@ export function HeartMachineChrome(gx) {
       F.step(c, 1 / 60, { curl: 18 + 20 * a.hy, iters: 16, velDiss: .25, dyeDiss: .35 + (S.sect === "breakdown" ? .8 : 0) });
       gx.pass(pInk, T, { uRes: [T.w, T.h], uTime: a.now, uFrame: 0, tDye: F.dye.read, uP: a.P, uHy: a.hy }); },
   };
-  return { progs: [pBox, pChrome, pChip, pBone, pBillet, pArt, pInk, ...fluidProgs], ok: () => true, clips };
+  // each clip joins the pool once its own programs have finished compiling (the board itself starts on the 2D clips)
+  const need = { hmBox: [pBox], hmChrome: [pChrome], hmSigilChip: [pChip], hmBone: [pBone], hmBillet: [pBillet], hmArteries: [pArt], hmInk: [pInk, ...fluidProgs] };
+  const ok = n => (need[n] || []).every(p => p.done && p.ok);
+  return { progs: [pBox, pChrome, pChip, pBone, pBillet, pArt, pInk, ...fluidProgs], ok, clips };
 }
