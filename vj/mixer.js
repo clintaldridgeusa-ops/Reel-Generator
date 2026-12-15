@@ -73,10 +73,10 @@ void main(){ vec2 uv=vUv;
   o=vec4(c,1.); }`, ["hash", "noise"]);
 
 // ---------- pass 2: the FX rack, at screen resolution ----------
-const FX = build(`uniform sampler2D tSrc; uniform float uFx, uZoom, uSplit, uGhost, uGlitch, uGSeed, uHue, uStrobe, uFlash, uDim, uScan, uLines, uDuo, uPost; uniform vec3 uDuoA, uDuoB;
+const FX = build(`uniform sampler2D tSrc; uniform vec2 uShake; uniform float uInv; uniform float uFx, uZoom, uSplit, uGhost, uGlitch, uGSeed, uHue, uStrobe, uFlash, uDim, uScan, uLines, uDuo, uPost; uniform vec3 uDuoA, uDuoB;
 vec3 hue(vec3 c, float a){ vec3 y=mat3(.299,.596,.211,.587,-.274,-.523,.114,-.322,.312)*c; float h=atan(y.z,y.y)+a, ch=length(y.yz);
   return mat3(1.,1.,1.,.956,-.272,-1.106,.621,-.647,1.703)*vec3(y.x,ch*cos(h),ch*sin(h)); }
-void main(){ vec2 uv=(vUv-.5)*(1.-uZoom)+.5;
+void main(){ vec2 uv=(vUv-.5)*(1.-uZoom)+.5+uShake;
   if(uGlitch>0.){ float bd=floor(uv.y*uLines/6.), h=h21(vec2(bd,uGSeed)); if(h<.22) uv.x+=(h21(vec2(bd*3.1,uGSeed+1.))-.5)*.14*uGlitch; }
   vec2 s=vec2(uSplit,0.);
   vec3 c=vec3(texture(tSrc,uv+s).r, texture(tSrc,uv).g, texture(tSrc,uv-s).b);
@@ -84,6 +84,7 @@ void main(){ vec2 uv=(vUv-.5)*(1.-uZoom)+.5;
   if(uHue!=0.) c=hue(c,uHue);
   if(uDuo>0.){ float l=dot(c,vec3(.299,.587,.114)); c=mix(c,mix(uDuoA,uDuoB,smoothstep(.15,.85,l)),uDuo); }   // duotone in two of the board's colours
   if(uPost>0.){ c=mix(c,floor(c*4.+.5)/4.,uPost); }                                                           // poster steps
+  if(uInv>0.) c=mix(c,1.-c,uInv);                                                                   // bar-line invert (hit boards)
   c+=uStrobe+uFlash;
   c+=(h21(gl_FragCoord.xy+float(uFrame%97)*7.)-.5)*.11;                      // grain
   c*=1.-uScan*step(fract(vUv.y*uLines/3.),.333);                             // the wall is still a screen
@@ -108,7 +109,7 @@ export function createMixer(E, set, opt = {}) {
   // luminance of each clip (per inverted/normal), measured once from its deck; pale pairs don't get stacked, pale inversions are skipped
   const LUM = {}, probe = document.createElement("canvas"); probe.width = 16; probe.height = 8; const pg = probe.getContext("2d", { willReadFrequently: true });
   const measure = (c, key) => { if (LUM[key] !== undefined) return; pg.drawImage(c, 0, 0, 16, 8); const d = pg.getImageData(0, 0, 16, 8).data; let s = 0; for (let i = 0; i < d.length; i += 4) s += .299 * d[i] + .587 * d[i + 1] + .114 * d[i + 2]; LUM[key] = s / (d.length / 4) / 255; };
-  const inv = (name, v) => v % 5 === 0 && !(LUM[name + "|i"] > .72);
+  const inv = (name, v) => v % 5 === 0 && !(set.noInv || []).includes(name) && !(LUM[name + "|i"] > .72);
   const lumOf = (name, v) => LUM[name + (inv(name, v) ? "|i" : "|n")];
   const bags = {}; const bagPick = sect => { const X = SECT[sect]; let b = bags[sect]; if (!b || !b.length) { b = bags[sect] = X.trans.slice().sort(() => rnd() - .5); if (vj && b[b.length - 1] === vj.kind) b.unshift(b.pop()); } return b.pop(); };
   const draw = (k, name, v, P, hy, now, b, S) => {
@@ -144,7 +145,7 @@ export function createMixer(E, set, opt = {}) {
       hs += (S.hype - hs) * Math.min(1, dt * 1.5); vj.sect = section(S); const X = SECT[vj.sect]; fxS += (X.fx - fxS) * Math.min(1, dt * .8);
       const dropped = S.drop < lastDrop - .5; lastDrop = S.drop; if (S.drop > 900) hadDrop = false;   // a looping track starts its arc again
       if (dropped && set.dropFavs && rnd() < .6) vj.forceNext = pick(set.dropFavs.filter(k => !gpu.clips[k] || gpu.ok(k)).concat([null]));   // some clips are built for the drop
-      const onFav = dropped && (set.dropFavs || []).find(k => k === vj.nxt || k === vj.cur);   // a drop clip already up: the drop lands on it, no cut away
+      const onFav = dropped && (set.dropStay || set.dropFavs || []).find(k => k === vj.nxt || k === vj.cur);   // a drop clip already up: the drop lands on it, no cut away
       if (onFav) { vj.forceNext = null; hadDrop = true; vj.lastCut = S.beat; vj.sect = "peak"; vj.cur = onFav; if (vj.nxt === onFav) vj.cv = vj.nv; vj.nxt = null; vj.over = null; vj.kal = 0; vj.fb = .5; vj.at = nextAt(S.beat, 16); flashAt = t; }
       else if (dropped) { hadDrop = true; vj.lastCut = S.beat; vj.sect = "peak"; go(t, S, true, pick(["punch", "glitch", "zoom", "iris"]), .2 + rnd() * .25); vj.fb = .7; vj.at = nextAt(S.beat, 16); flashAt = t; }
       if (vj.over && S.beat >= vj.overTo) vj.over = null;
@@ -161,6 +162,7 @@ export function createMixer(E, set, opt = {}) {
       if (noMirror.includes(vj.cur) || (vj.nxt && noMirror.includes(vj.nxt)) || (vj.over && noMirror.includes(vj.over))) vj.kal = 0;
       if (opt.force && names.includes(opt.force())) { vj.cur = opt.force(); vj.nxt = null; vj.over = null; }
       if (window.VJ_RAW) { vj.fb = 0; vj.kal = 0; vj.over = null; vj.hue = 0; vj.duo = 0; vj.post = 0; }   // debug: clips as drawn, no mixer FX
+      S.sect = vj.sect;   // clips can read the section (hit boards go dark in breaks)
       const P = S.pulse, hy = S.hype, b = S.bass, now = t;
       draw("A", vj.cur, vj.cv, P, hy, now, b, S); let k = 1;
       if (vj.nxt) { k = Math.min(1, (t - vj.t0) / vj.dur); draw("B", vj.nxt, vj.nv, P, hy, now, b, S); }
@@ -169,9 +171,17 @@ export function createMixer(E, set, opt = {}) {
         uOvA: vj.over ? .45 + .35 * Math.sin(now * .6) : 0, uBlend: vj.om, uFb: vj.fb * (.4 + .6 * hy), uFz: vj.fz, uFr: vj.fr, uKal: vj.kal, uAcc: vj.acc });
       pp.swap(); if (vj.nxt && k >= 1) { vj.cur = vj.nxt; vj.cv = vj.nv; vj.nxt = null; }
       const hard = P > .85 && hy > .6, gseed = Math.floor(t * 30);
-      gx.pass(pF, out, { ...c, tSrc: pp.read.tex, uFx: fxS, uZoom: .03 * P * fxS * hy, uSplit: (.0015 + .006 * P * hy) * fxS, uGhost: P > .7 && hy > .5 ? P * fxS : 0,
+      // hit boards (set.hit): the bass shakes the wall, the kick punches in, the bar line inverts at the peak, the breaks go near black and
+      // the last two beats before a drop are a held breath of darkness
+      let hitDim = -1, shake = [0, 0], zoomX = 0, invX = 0;
+      if (set.hit) { const dropE = S.drop < 900 ? Math.max(0, 1 - S.drop / .6) : 0, sh = (S.bass * S.bass * (.3 + hy) * .012 * P + dropE * .02) * fxS;
+        shake = [(rnd() - .5) * sh, (rnd() - .5) * sh * .6]; zoomX = (.05 * P * hy + .08 * dropE) * fxS;
+        invX = vj.sect === "peak" && S.beat % 8 === 0 && S.phase < .07 && !(lumOf(vj.cur, vj.cv) > .55) ? 1 : 0;
+        if (toDrop > 0 && toDrop < 2) hitDim = .88 * Math.min(1, (2 - toDrop) * 1.5);
+        else if (hy < .5) hitDim = Math.min(vj.sect === "intro" ? .3 : .62, (.5 - hy) * 1.6); }
+      gx.pass(pF, out, { ...c, tSrc: pp.read.tex, uFx: fxS, uZoom: .03 * P * fxS * hy + zoomX, uShake: shake, uInv: invX, uSplit: (.0015 + .006 * P * hy) * fxS, uGhost: P > .7 && hy > .5 ? P * fxS : 0,
         uGlitch: hard ? hy * fxS : 0, uGSeed: gseed, uHue: vj.hue * fxS * (.5 + .5 * Math.sin(t * .4)), uStrobe: (P > .9 && hy > .78 && S.beat % 2 === 0 && vj.sect === "peak" && !(lumOf(vj.cur, vj.cv) > .6)) ? .12 * fxS : 0,
-        uFlash: Math.max(0, 1 - (t - flashAt) / .35) * ((gpu.clips[vj.cur] || (vj.nxt && gpu.clips[vj.nxt])) ? .18 : 1) * (Math.max(lumOf(vj.cur, vj.cv) || 0, vj.nxt ? lumOf(vj.nxt, vj.nv) || 0 : 0) > .5 ? .1 : .55), uDuo: (vj.duo || 0) * fxS, uDuoA: vj.duoA || [0, 0, 0], uDuoB: vj.duoB || [1, 1, 1], uPost: (vj.post || 0) * fxS, uDim: hy < .5 ? Math.min(vj.sect === "intro" ? .14 : .3, (.5 - hy) * .9) * (opt.dim ?? 1) : 0, uScan: .14, uLines: H });
+        uFlash: Math.max(0, 1 - (t - flashAt) / .35) * ((gpu.clips[vj.cur] || (vj.nxt && gpu.clips[vj.nxt])) ? .18 : 1) * (Math.max(lumOf(vj.cur, vj.cv) || 0, vj.nxt ? lumOf(vj.nxt, vj.nv) || 0 : 0) > .5 ? .1 : .55), uDuo: (vj.duo || 0) * fxS, uDuoA: vj.duoA || [0, 0, 0], uDuoB: vj.duoB || [1, 1, 1], uPost: (vj.post || 0) * fxS, uDim: hitDim >= 0 ? hitDim : hy < .5 ? Math.min(vj.sect === "intro" ? .14 : .3, (.5 - hy) * .9) * (opt.dim ?? 1) : 0, uScan: .14, uLines: H });
       return out; },
   };
   return api;

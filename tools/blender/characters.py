@@ -214,10 +214,7 @@ def heart():
         cyl(f"hm_bar{k}_rod", .022, 1.55, (math.cos(a) * .78, math.sin(a) * .78, 1.27), "chrome", verts=12, parent=bar)
     for k in range(4):
         a = k / 4 * math.pi; tor(f"hm_dome{k}", .78, .03, (0, 0, 2.05), "chrome", rot=(math.pi / 2, 0, a), arc=(0, math.pi), parent=cage)
-    for s2, nm in ((-1, "L"), (1, "R")):
-        cl = empty(f"hm_clamp{nm}", (s2 * .5, 0, 1.25), root)
-        cyl(f"hm_clamp{nm}_arm", .05, .5, (s2 * .95, 0, 1.25), "chrome", rot=(0, math.pi / 2, 0), parent=cl)
-        cyl(f"hm_clamp{nm}_pad", .14, .06, (s2 * .7, 0, 1.25), "dark", rot=(0, math.pi / 2, 0), parent=cl)
+    # no clamps: Clint saw them poke through the bars. The heart hangs from its tubes.
     export("heart")
 
 # ---------- HORN CABINET: square HF horn flare over a folded LF horn mouth, birch edges, two ports; the LF cone pumps ----------

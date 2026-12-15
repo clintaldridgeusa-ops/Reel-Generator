@@ -4,7 +4,7 @@ import { loadGLB, drawTree, M4 } from "../core/mesh.js";
 import { VS, FS, BG } from "./gotthat3d.js";
 
 const hex = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255);
-const ACC = ["#f2c81e", "#e0302a", "#ff6a1a", "#3a7aff", "#a8e030"].map(hex), CREAM = hex("#e8e0cc");
+const ACC = ["#ffd21e", "#e81c1c", "#ff5a1a", "#e81c1c", "#ffd21e"].map(hex), CREAM = hex("#e8e0cc");
 
 export function HeartMachine3D(gx) {
   const pMesh = gx.program(FS, "hm3dMesh", VS), pBg = gx.program(BG, "hm3dBg"), models = {};
@@ -15,13 +15,13 @@ export function HeartMachine3D(gx) {
   const look = (acc, extra) => ({ uKey: [.5, .8, .6], uRim: acc, uInk: CREAM, uRes2: 1, uHatch: 1, uWave: [0, 0, 0, 0], uWave2: [0, 0, 0, 0], uWave2Dir: [0, 0, 1], uWaveAx: [1, 0, 0], uWaveDir: [0, 0, 1], uWaveW: [-9, -8], uCurl: 0, uCurlDir: [1, 0, 0], ...extra });
   const beat2 = ph => Math.exp(-ph * 9) + .6 * (ph > .2 ? Math.exp(-(ph - .2) * 9) : 0);   // lub-dub
 
-  // the caged heart: beats lub-dub on the kick, the cage turns, clamps bite on the hits; on a drop the bars blow outward and settle back
+  // the caged heart: beats lub-dub on the kick, the cage turns, on a drop the bars blow outward and settle back
   function heart(T, a) { const m = models.heart, acc = ACC[a.v % 5]; paper(T, acc); if (!m) return;
     const { P, hy, now, S, phase } = a, asp = T.w / T.h, dr = S.drop < 900 ? S.drop : 99, blow = dr < 3 ? Math.sin(Math.min(1, dr / 3) * Math.PI) * (1 - dr / 3 * .3) : 0;
     const bt = 1 + beat2(phase) * (.06 + .1 * hy), orb = now * .18;
     const C = cam([Math.sin(orb) * 4.9, 1.6 + Math.sin(now * .3) * .3, Math.cos(orb) * 4.9], [0, 1.3, 0], asp, .62);
-    const pose = { hm_beat: { s: [bt, bt * (1 - (bt - 1) * .3), bt] }, hm_cage: { r: [0, now * .25, 0] }, hm_clampL: { t: [.08 * P, 0, 0] }, hm_clampR: { t: [-.08 * P, 0, 0] } };
-    for (let k = 0; k < 12; k++) { const an = k / 12 * Math.PI * 2; pose["hm_bar" + k] = { t: [Math.cos(an) * blow * .9, Math.sin(k * 7) * blow * .4, -Math.sin(an) * blow * .9], r: [Math.sin(k) * blow * .6, 0, Math.cos(k) * blow * .6] }; }
+    const pose = { hm_beat: { s: [bt, bt * (1 - (bt - 1) * .3), bt] }, hm_cage: { r: [0, now * .25, 0] } };
+    for (let k = 0; k < 12; k++) { const an = k / 12 * Math.PI * 2; pose["hm_bar" + k] = { t: [Math.cos(an) * blow * 1.3, Math.sin(k * 7) * blow * .15, -Math.sin(an) * blow * 1.3] }; /* bars burst straight out and settle back: tumbling read as struts inside the cage */ }
     drawTree(gx, m, T, pMesh, { ...look(acc, { uRes2: T.h / 432 }), ...C }, pose, {}, { outline: .012 });
   }
   // the rig: a wall of horn-loaded cabinets; LF cones pump with the bass, the hero cab pushes in on the kick, HF flares catch the accent

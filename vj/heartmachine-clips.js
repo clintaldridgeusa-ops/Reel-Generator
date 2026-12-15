@@ -11,7 +11,7 @@ export function HeartMachineClips() {
   /* ---------- original game source (NRM v58 lines 1361-1519) ---------- */
 /* ===== HEART MACHINE (tape 5): worn black paper, cream line art, one loud accent colour per pass. Exploded horn-loaded speaker blueprints,
    triangle-and-eye sigils, moon phases, waveforms, torn collage, a cyborg octopus in a triangle. All drawn here, made up for this game. ===== */
-const HM_ACC = ["#f2c81e", "#e0302a", "#ff6a1a", "#3a7aff", "#a8e030"], HM_CR = "#e8e0cc";
+const HM_ACC = ["#ffd21e", "#e81c1c", "#ff5a1a", "#e81c1c", "#ffd21e"]   /* Dec 2026: Clint's hard pass, blood red / acid yellow / rust only */, HM_CR = "#e8e0cc";
 const hmAcc = () => HM_ACC[hdVar % HM_ACC.length];
 function hmPaper() { hx.fillStyle = "#0e0d0c"; hx.fillRect(0, 0, HW, HH); const R = rng(hdVar * 7); hx.fillStyle = "rgba(232,224,204,.05)"; for (let k = 0; k < 40; k++) hx.fillRect(R() * HW, R() * HH, 2 + R() * 60, 1);
   hx.strokeStyle = "rgba(232,224,204,.06)"; hx.lineWidth = 1; for (let x = 0; x < HW; x += 16) { hx.beginPath(); hx.moveTo(x + .5, 0); hx.lineTo(x + .5, HH); hx.stroke(); } for (let y = 0; y < HH; y += 16) { hx.beginPath(); hx.moveTo(0, y + .5); hx.lineTo(HW, y + .5); hx.stroke(); } }
