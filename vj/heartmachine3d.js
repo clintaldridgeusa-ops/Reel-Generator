@@ -34,15 +34,27 @@ export function HeartMachine3D(gx) {
     for (const sd of [-1, 1]) { const push = P * .12 * (.4 + hy);
       drawTree(gx, m, T, pMesh, { ...L, ...C }, { cab_lf: { t: [0, 0, b * .09 + P * .05] } }, {}, { outline: .014, root: M4.trs([sd * 1.5, 0, 1.2 + push], M4.euler(0, -sd * .35, 0), [1.15, 1.15, 1.15]) }); }
   }
-  // the cyborg octopus: chrome dome, red eye, eight tentacles curling in a travelling wave, inside a slowly turning rounded triangle
+  // the cyborg octopus (Clint, 12/15: "like the Earth on its axis"): it spins on its own axis, that axis precesses around a cone once
+  // every 4 bars and nutates (nods deeper) with the bass, while the legs curl. The triangle orbits on its own tilted axis, a little out of
+  // step: the two lean together, drift apart, and line up on the drop.
+  const R = (x, y, z) => M4.trs(undefined, M4.euler(x, y, z)), Tm = v => M4.trs(v), mul = (...m) => m.reduce((A, B) => M4.mul(A, B));
+  const OC_BODY = ["oc_head", "oc_seam", "oc_eyering", "oc_eye", ...[0, 1, 2, 3, 4].map(k => "oc_rivet" + k), ...[0, 1, 2, 3, 4, 5, 6, 7].map(k => "oc_arm" + k)];
   function octo(T, a) { const m = models.octo, acc = ACC[a.v % 5]; paper(T, acc, [.5, .5]); if (!m) return;
-    const { P, hy, now } = a, asp = T.w / T.h, bob = Math.sin(now * 1.4) * .12 + P * .06;
-    const C = cam([Math.sin(now * .25) * 1.2, 1.2, 5.2 - hy * .6], [0, 1.0, 0], asp, .62);
-    const pose = { oc: { t: [0, bob, 0], r: [0, Math.sin(now * .4) * .5, 0] }, oc_tri: { r: [0, 0, now * .3 + P * .05] }, oc_eye: { s: 1 + P * .35 } }, deform = {};
+    const { P, hy, now } = a, S = a.S, asp = T.w / T.h, bt = a.beat + a.phase, cy = 1.1, bob = Math.sin(now * 1.4) * .1 + P * .05;
+    const dropE = S.drop < 900 ? Math.exp(-S.drop * .9) : 0, note = S.note || 0;
+    const prec = bt / 16 * Math.PI * 2, tilt = .3 + .12 * note + .05 * (S.bass || 0) * Math.sin(now * 5) + .06 * Math.sin(bt / 2 * Math.PI) * hy, spin = now * .9 + bt * .05;
+    const body = mul(Tm([0, cy + bob, 0]), R(0, prec, 0), R(tilt * (1 - dropE * .7), 0, 0), R(0, spin - prec, 0), Tm([0, -cy, 0]));
+    const tPrec = -prec * 1.27 + 1.1, tTilt = .42 + .1 * Math.sin(now * .37), tSpin = now * .45 + P * .05;
+    const triO = mul(Tm([0, cy, 0]), R(0, tPrec, 0), R(0, 0, tTilt), R(0, tSpin, 0), Tm([0, -cy, 0]));
+    const tri = dropE > .02 ? body.map((v, i) => v * dropE + triO[i] * (1 - dropE)) : triO;   // on the drop the triangle swings into line with the body
+    const C = cam([Math.sin(now * .2) * 1.1, 1.5, 5.6 - hy * .6], [0, 1.0, 0], asp, .62), L = { ...look(acc, { uRes2: T.h / 432 }), ...C };
+    const pose = { oc_eye: { s: 1 + P * .35 } }, deform = {};
     for (let k = 0; k < 8; k++) { const an = k / 8 * Math.PI * 2 + Math.PI / 8;
-      deform["oc_arm" + k] = { uCurl: 1.2 + Math.sin(now * 2.2 - k * .8) * (.8 + hy) + P * .8, uCurlDir: [Math.cos(an), 0, -Math.sin(an)] };
+      deform["oc_arm" + k] = { uCurl: 1.2 + Math.sin(now * 2.2 - k * .8) * (.8 + hy) + P * .8 + note * 1.2, uCurlDir: [Math.cos(an), 0, -Math.sin(an)] };
       pose["oc_arm" + k] = { r: [Math.sin(now * 1.7 + k) * .15, 0, Math.cos(now * 1.3 + k) * .15] }; }
-    drawTree(gx, m, T, pMesh, { ...look(acc, { uRes2: T.h / 432 }), ...C }, pose, deform, { outline: .014 });
+    drawTree(gx, m, T, pMesh, L, { ...pose, oc_tri: { hide: true } }, deform, { outline: .014, root: body });
+    const only = Object.fromEntries(OC_BODY.map(k => [k, { hide: true }]));
+    drawTree(gx, m, T, pMesh, L, only, {}, { outline: .014, root: tri });
   }
   return { progs: [pMesh, pBg], loading, ok: n => !!models[{ hmHeart3d: "heart", hmRig3d: "horn", hmOcto3d: "octo" }[n]], clips: { hmHeart3d: heart, hmRig3d: rig, hmOcto3d: octo } };
 }
