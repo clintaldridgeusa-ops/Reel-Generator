@@ -223,7 +223,7 @@ void main(){vec2 uv=UV();float an=uS0.z;vec3 ro=vec3(sin(an)*3.3,.5*sin(an*.7),c
 
 
 export default {
-  id: "catfilm", n: "10", title: "CAT SAFETY FILM", energy: .7, phrase: 128, manual: false,
+  id: "catfilm", n: "10", title: "CAT SAFETY FILM", energy: .7, phrase: 128, manual: false, aspect: 16 / 9,
   concept: "How To Teach Your Cat About Gun Violence, as a 1970s public-information film gone wrong. Seven chapters: a raymarched glass and a ginger paw, one enormous eye, rings of orange-tipped toy pistols, a laser dot in volumetric haze, a gallery corridor of everything you own, an instruction card and a bullet-time shatter on the drop. It's all held together by deadpan Swiss typography.",
   tech: "7 raymarched / 2D SDF chapter shaders, glass refraction with water, volumetric laser + window light, polar-repeated toy instancing, chapter director with phrase-aligned GPU transitions, canvas type layer",
   post: { exposure: 1, bloom: .7, halation: .35, vignette: .4, grain: .04, gamma: [.4545, .4545, .4545], tonemap: 0, ca: .5 },
@@ -285,8 +285,8 @@ export default {
         if (!dir.nxt) { run(dir.cur, kA, out); return out; }
         run(dir.cur, kA, tA); run(dir.nxt, s.beats - dir.nb0 + s.ph, tB); const x = cl((now - dir.x0) / dir.xd);
         XT.run(tA, tB, out, x, ["burn", "zoom", "glitch", "whip", "flash"][dir.kind], dir.seed, ctx.c); return out; },
-      overlay(g, ctx) { const S0 = ctx.S; tx = g; T = g.canvas; const sc = T.height / 576; g.save(); g.scale(sc, sc); const Wv = T.width / sc;
-        typeLayer({ now: ctx.t, ph: S0.phase, beats: S0.beat, dropS: S0.drop, tc: [ctx.t] }, Wv, 576); g.restore(); } };
+      overlay(g, ctx) { const S0 = ctx.S; tx = g; T = g.canvas; const sc = Math.min(T.height / 576, T.width / 1024); g.save(); g.scale(sc, sc); const Wv = T.width / sc, Hv = T.height / sc;
+        typeLayer({ now: ctx.t, ph: S0.phase, beats: S0.beat, dropS: S0.drop, tc: [ctx.t] }, Wv, Hv); g.restore(); } };
     let tx = null, T = null;
   const SANS = '"Helvetica Neue", "Arial Black", "Arial", sans-serif', MONO = '"Consolas", "Courier New", monospace';
     function txt(str, x, y, size, wt, col, al, ls) { tx.font = `${wt} ${size}px ${SANS}`; if ("letterSpacing" in tx) tx.letterSpacing = (ls || 0) + "px"; tx.fillStyle = col; tx.globalAlpha = al; tx.fillText(str, x, y); }

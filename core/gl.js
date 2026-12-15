@@ -83,10 +83,11 @@ export class GX {
   program(fs, name, vs) { return new Program(this, fs, vs, name); }
   target(w, h, o) { return new Target(this, w, h, o); }
   pingpong(w, h, o) { return new PingPong(this, w, h, o); }
-  bind(t) { const gl = this.gl; gl.bindFramebuffer(gl.FRAMEBUFFER, t ? t.fbo : null); gl.viewport(0, 0, t ? t.w : this.canvas.width, t ? t.h : this.canvas.height); }
+  bind(t) { const gl = this.gl; gl.bindFramebuffer(gl.FRAMEBUFFER, t ? t.fbo : null); if (t) gl.viewport(0, 0, t.w, t.h); else if (this.vp) gl.viewport(...this.vp); else gl.viewport(0, 0, this.canvas.width, this.canvas.height); }
+  get screen() { return this.vp ? [this.vp[2], this.vp[3]] : [this.canvas.width, this.canvas.height]; }
   // fullscreen pass: prog, target (null = screen), uniforms
   pass(prog, target, u = {}) { if (!prog.ok) return; const gl = this.gl; this.bind(target); gl.bindVertexArray(this.vao);
-    prog.use({ uRes: [target ? target.w : this.canvas.width, target ? target.h : this.canvas.height], ...u }); gl.drawArrays(gl.TRIANGLES, 0, 3); }
+    prog.use({ uRes: target ? [target.w, target.h] : this.screen, ...u }); if (!target && this.vp) { gl.enable(gl.SCISSOR_TEST); gl.scissor(...this.vp); } gl.drawArrays(gl.TRIANGLES, 0, 3); gl.disable(gl.SCISSOR_TEST); }
   // attribute-less draw (geometry generated from gl_VertexID): particles, ribbons, instanced shapes
   draw(prog, target, u, mode, count, blend) { if (!prog.ok) return; const gl = this.gl; this.bind(target); gl.bindVertexArray(this.emptyVao);
     if (blend === "add") { gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.ONE, gl.ONE, gl.ZERO, gl.ONE); } else if (blend === "alpha") { gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); }

@@ -18,10 +18,14 @@ export class Engine {
   // lazily instantiate a board (compiles its programs); returns the live instance
   get(id) { if (!this.live[id]) { const b = this.defs[id].create(this); b.def = this.defs[id]; this.live[id] = b; b.resize && b.resize(this.w, this.h); } return this.live[id]; }
   ready(id) { const b = this.get(id); const ps = [...(b.progs || []), ...this.post.progs, this.xf.p]; if (!ps.every(p => p.done)) return false; return ps.every(p => p.ok); }
-  size() { const cw = this.canvas.width, ch = this.canvas.height, w = Math.round(cw * this.scale), h = Math.round(ch * this.scale);
+  // boards that need a fixed composition declare `aspect`; the engine letterboxes them instead of cropping
+  size() { let cw = this.canvas.width, ch = this.canvas.height; const asp = this.cur && this.defs[this.cur].aspect;
+    if (asp && Math.abs(cw / ch - asp) > .01) { const vw = Math.min(cw, Math.round(ch * asp)), vh = Math.round(vw / asp); this.gx.vp = [(cw - vw) >> 1, (ch - vh) >> 1, vw, vh]; cw = vw; ch = vh; } else this.gx.vp = null;
+    const w = Math.round(cw * this.scale), h = Math.round(ch * this.scale);
+    if (this.gx.vp && (this.type.width !== cw || this.type.height !== ch)) this.w = 0;
     if (w === this.w && h === this.h) return; this.w = w; this.h = h; [this.A, this.B, this.C].forEach(t => t && t.dispose());
     this.A = this.gx.target(w, h); this.B = this.gx.target(w, h); this.C = this.gx.target(w, h); for (const k in this.live) this.live[k].resize && this.live[k].resize(w, h);
-    this.type.width = cw; this.type.height = ch; }
+    this.type.width = cw; this.type.height = ch; if (this.gx.vp) this.gx.clear(null, [0, 0, 0, 1]); }
   start(id) { this.cur = id; this.nxt = null; this.boardT0 = this.t; this.boardBeat0 = this.audio.S.beat; this.hist = [id]; }
   go(id, kind, secs) { if (this.nxt || id === this.cur) return; this.get(id); this.nxt = id; this.x0 = this.t; this.xd = secs; this.kind = kind || KINDS[Math.random() * KINDS.length | 0]; this.seed = Math.random() * 100;
     this.hist.push(id); if (this.hist.length > 4) this.hist.shift(); }

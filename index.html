@@ -4,12 +4,12 @@
 <style>
 html,body{margin:0;height:100%;background:#000;color:#ddd;font:12px/1.4 ui-monospace,Consolas,monospace;overflow:hidden}
 canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block}
-#ui{position:fixed;left:12px;bottom:12px;display:flex;gap:8px;align-items:center;background:#0008;padding:8px 10px;border:1px solid #333;backdrop-filter:blur(6px);transition:opacity .4s}
+#ui{position:fixed;left:12px;bottom:12px;right:12px;flex-wrap:wrap;display:flex;gap:8px;align-items:center;background:#0008;padding:8px 10px;border:1px solid #333;backdrop-filter:blur(6px);transition:opacity .4s}
 #ui.hide{opacity:0}#ui select,#ui button,#ui input{background:#111;color:#ddd;border:1px solid #444;padding:4px 8px;font:inherit}
-#info{position:fixed;left:12px;top:12px;max-width:520px;background:#0008;padding:8px 10px;border:1px solid #333;white-space:pre-wrap;transition:opacity .4s}#info.hide{opacity:0}
+#info{position:fixed;pointer-events:none;left:12px;top:12px;max-width:520px;background:#0008;padding:8px 10px;border:1px solid #333;white-space:pre-wrap;transition:opacity .4s}#info.hide{opacity:0}
 </style></head><body>
 <canvas id="c"></canvas>
-<div id="info"></div>
+<div id="info" class="hide"></div>
 <div id="ui"><select id="board"></select><label><input type="checkbox" id="auto"> auto-VJ</label>
 <button id="file">load track</button><button id="mic">mic</button><button id="rec">record 8s loop</button><button id="fs">fullscreen</button><span id="fps"></span><input type="file" id="fi" accept="audio/*" hidden></div>
 <script type="module">
@@ -46,8 +46,9 @@ window.seek = (id, t, warm = 30) => { E.audio = new MockAudio(140); E.start(id);
   const t0 = performance.now(); for (let i = 0; i < warm; i++) ok = E.frame(performance.now()) || ok; E.gx.gl.finish(); const ms = (performance.now() - t0) / warm; return { ok, ms, img: cv.toDataURL("image/png") }; };
 window.boardReady = id => E.ready(id);
 let last = performance.now(), fr = 0, idle = 0; const fpsEl = document.getElementById("fps");
-addEventListener("mousemove", () => { idle = 0; document.getElementById("ui").classList.remove("hide"); info.classList.remove("hide"); });
+const wake = () => { idle = 0; document.getElementById("ui").classList.remove("hide"); }; addEventListener("mousemove", wake); addEventListener("touchstart", wake);
+addEventListener("keydown", e => { if (e.key === "i") info.classList.toggle("hide"); });
 function loop(now) { if (!q.has("test")) E.frame(now); fr++; idle += now - last; if (fr % 30 === 0) fpsEl.textContent = `${Math.round(1000 / E.dtAvg)} fps · ${Math.round(E.scale * 100)}% res`;
-  if (idle > 3000) { document.getElementById("ui").classList.add("hide"); info.classList.add("hide"); } last = now; requestAnimationFrame(loop); }
+  if (idle > 3000) document.getElementById("ui").classList.add("hide"); last = now; requestAnimationFrame(loop); }
 requestAnimationFrame(loop);
 </script></body></html>
