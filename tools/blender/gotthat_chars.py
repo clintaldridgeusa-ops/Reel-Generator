@@ -1,0 +1,177 @@
+# Builds Clint's Got That characters in Blender (headless) and exports one GLB per character.
+# Run: python tools/blender/gotthat_chars.py   (needs the `bpy` wheel, Blender 4.x/5.x)
+# Every object's origin is its joint, so the engine can pose it by rotating nodes. Materials carry flat base colours;
+# the engine does the ink-and-cel shading. Faces are geometry (six dots + a smile), no textures.
+import bpy, bmesh, math, os, sys
+from mathutils import Vector, noise
+OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "assets", "3d")
+C = dict(cream=(0.95, 0.90, 0.81), ink=(0.07, 0.06, 0.09), coffee=(0.23, 0.14, 0.09), band=(0.17, 0.15, 0.19), orange=(1.0, 0.54, 0.16),
+         koiw=(0.98, 0.95, 0.90), koio=(1.0, 0.45, 0.12), tan=(0.85, 0.68, 0.48), grey=(0.55, 0.55, 0.60), lav=(0.70, 0.62, 0.92), pink=(1.0, 0.6, 0.8),
+         lamp=(1.0, 0.86, 0.45), white=(0.98, 0.98, 0.96), red=(0.85, 0.25, 0.18), hair=(0.18, 0.13, 0.11))
+
+def reset():
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+def mat(name):
+    m = bpy.data.materials.get(name)
+    if not m:
+        m = bpy.data.materials.new(name); m.use_nodes = True
+        b = m.node_tree.nodes.get("Principled BSDF"); b.inputs["Base Color"].default_value = (*C[name], 1); b.inputs["Roughness"].default_value = .6
+        if name == "lamp": b.inputs["Emission Color"].default_value = (*C[name], 1); b.inputs["Emission Strength"].default_value = 3.0
+    return m
+def finish(o, m, sub=0, smooth=True, parent=None):
+    o.data.materials.clear(); o.data.materials.append(mat(m))
+    if sub:
+        md = o.modifiers.new("s", "SUBSURF"); md.levels = sub; md.render_levels = sub
+    if smooth:
+        for p in o.data.polygons: p.use_smooth = True
+    if parent: set_parent(o, parent)
+    return o
+def set_parent(o, p):
+    mw = o.matrix_world.copy(); o.parent = p; o.matrix_world = mw
+def active(): return bpy.context.active_object
+def empty(name, loc=(0, 0, 0), parent=None):
+    o = bpy.data.objects.new(name, None); bpy.context.collection.objects.link(o); o.location = loc
+    if parent: set_parent(o, parent)
+    return o
+def cyl(name, r, h, loc, m, verts=48, sub=0, parent=None, rot=(0, 0, 0)):
+    bpy.ops.mesh.primitive_cylinder_add(vertices=verts, radius=r, depth=h, location=loc, rotation=rot); o = active(); o.name = name; return finish(o, m, sub, parent=parent)
+def sph(name, r, loc, m, scale=(1, 1, 1), parent=None, seg=32):
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=seg, ring_count=seg // 2, radius=r, location=loc); o = active(); o.name = name; o.scale = scale
+    bpy.ops.object.transform_apply(scale=True); return finish(o, m, parent=parent)
+def tor(name, R, r, loc, m, rot=(0, 0, 0), arc=None, parent=None):
+    bpy.ops.mesh.primitive_torus_add(major_radius=R, minor_radius=r, major_segments=64, minor_segments=16, location=loc, rotation=rot); o = active(); o.name = name
+    if arc is not None:   # keep only part of the ring (angles in the torus' local XY, radians)
+        bm = bmesh.new(); bm.from_mesh(o.data); a0, a1 = arc
+        kill = [v for v in bm.verts if not (a0 <= math.atan2(v.co.y, v.co.x) <= a1)]
+        bmesh.ops.delete(bm, geom=kill, context="VERTS"); bm.to_mesh(o.data); bm.free()
+    return finish(o, m, parent=parent)
+def tube(name, pts, r, m, parent=None, origin=None, caps=True):
+    cu = bpy.data.curves.new(name, "CURVE"); cu.dimensions = "3D"; cu.bevel_depth = r; cu.bevel_resolution = 4; cu.use_fill_caps = caps
+    sp = cu.splines.new("BEZIER"); sp.bezier_points.add(len(pts) - 1)
+    for bp, p in zip(sp.bezier_points, pts): bp.co = p; bp.handle_left_type = bp.handle_right_type = "AUTO"
+    o = bpy.data.objects.new(name, cu); bpy.context.collection.objects.link(o)
+    bpy.context.view_layer.objects.active = o; o.select_set(True); bpy.ops.object.convert(target="MESH"); o = active()
+    if origin is not None: set_origin(o, origin)
+    return finish(o, m, parent=parent)
+def set_origin(o, p):
+    bpy.context.scene.cursor.location = p; bpy.ops.object.select_all(action="DESELECT"); o.select_set(True); bpy.context.view_layer.objects.active = o
+    bpy.ops.object.origin_set(type="ORIGIN_CURSOR")
+def face6(prefix, parent, cx, cz, front_y, dx=.13, dz=.12, r=.055, smile=.2, sm_z=None, normal_y=-1):
+    """six dots (2 columns x 3 rows) and a smile, on a surface facing -Y at depth front_y"""
+    for i, (x, z) in enumerate([(-dx, dz), (dx, dz), (-dx, 0), (dx, 0), (-dx, -dz), (dx, -dz)]):
+        sph(f"{prefix}_dot{i}", r, (cx + x, front_y, cz + z), "ink", scale=(1, .45, 1), parent=parent, seg=16)
+    sz = cz - dz * 1.6 if sm_z is None else sm_z
+    tor(f"{prefix}_smile", smile, r * .42, (cx, front_y, sz + smile * .9), "ink", rot=(math.pi / 2, 0, 0), arc=(-math.pi * .82, -math.pi * .18), parent=parent)
+def export(name):
+    bpy.ops.object.select_all(action="SELECT")
+    bpy.ops.export_scene.gltf(filepath=os.path.join(OUT, name + ".glb"), export_format="GLB", export_apply=True, export_yup=True,
+                              export_materials="EXPORT", export_normals=True, export_texcoords=False, export_animations=False, use_selection=False)
+
+# ---------- MUG HEAD: cream mug, coffee, handle, six-dot face, over-ear headphones with the triangle ----------
+def mug():
+    reset(); root = empty("mug")
+    bpy.ops.mesh.primitive_cylinder_add(vertices=64, radius=.62, depth=1.15, location=(0, 0, 0)); body = active(); body.name = "mug_body"
+    bm = bmesh.new(); bm.from_mesh(body.data)
+    for v in bm.verts: k = .96 + .04 * (v.co.z + .575) / 1.15; v.co.x *= k; v.co.y *= k   # a touch of taper
+    top = [f for f in bm.faces if f.normal.z > .9]; r = bmesh.ops.inset_region(bm, faces=top, thickness=.07); bmesh.ops.translate(bm, vec=(0, 0, -.12), verts=list({v for f in top for v in f.verts}))
+    bm.to_mesh(body.data); bm.free(); finish(body, "cream", sub=1, parent=root)
+    bev = body.modifiers.new("b", "BEVEL"); bev.width = .03; bev.segments = 2; body.modifiers.move(1, 0)
+    cyl("mug_coffee", .53, .02, (0, 0, .46), "coffee", parent=root)
+    tor("mug_handle", .3, .075, (.68, 0, .02), "cream", rot=(math.pi / 2, 0, 0), arc=(-math.pi * .62, math.pi * .62), parent=root)
+    face6("mug", root, 0, .05, -.6, dx=.15, dz=.14, r=.06, smile=.22)
+    for k in range(3):   # steam: straight wisps, waved in the shader
+        x = (k - 1) * .2; st = empty(f"mug_steam{k}", (x, 0, .5), root)
+        tube(f"mug_steam{k}_wisp", [(x, 0, .5), (x, 0, .9), (x, 0, 1.3), (x, 0, 1.6 + k * .1)], .035 - k * .004, "white", parent=st, origin=(x, 0, .5))
+    hp = empty("mug_phones", (0, 0, .2), root)
+    tor("mug_band", .78, .055, (0, 0, .2), "band", rot=(math.pi / 2, 0, 0), arc=(.05, math.pi - .05), parent=hp)
+    for s, nm in ((-1, "L"), (1, "R")):
+        cup = empty(f"mug_cup{nm}", (s * .7, 0, .2), hp)
+        cyl(f"mug_cup{nm}_shell", .26, .16, (s * .73, 0, .2), "band", rot=(0, math.pi / 2, 0), sub=0, parent=cup)
+        cyl(f"mug_cup{nm}_pad", .23, .07, (s * .64, 0, .2), "ink", rot=(0, math.pi / 2, 0), parent=cup)
+        bpy.ops.mesh.primitive_cone_add(vertices=3, radius1=.12, radius2=.12, depth=.03, location=(s * .82, 0, .2), rotation=(0, math.pi / 2, -math.pi / 2)); t = active(); t.name = f"mug_cup{nm}_tri"; finish(t, "orange", smooth=False, parent=cup)
+    export("mug")
+
+# ---------- KOI RIDER: koi with orange patches, fins, barbels; rider in a poncho with scarf, six-dot mask, headphones, mug, lantern ----------
+def koi():
+    reset(); root = empty("koi")
+    fish = empty("koi_fish", (0, 0, 0), root)
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=64, ring_count=32, radius=1, location=(0, 0, 0)); b = active(); b.name = "koi_body"
+    bm = bmesh.new(); bm.from_mesh(b.data)
+    for v in bm.verts:   # spine along +X (head) .. -X (tail); profile thick behind the head, thin tail stalk
+        u = (v.co.x + 1) / 2; prof = (math.sin(min(1, u * 1.15) * math.pi) ** .6) * (.25 + .75 * u ** .5)
+        v.co.x *= 1.6; v.co.y *= .42 * prof + .02; v.co.z *= .5 * prof + .03
+        if v.co.z < 0: v.co.z *= .85
+    bm.to_mesh(b.data); bm.free(); finish(b, "koiw", sub=1, parent=fish)
+    b.data.materials.append(mat("koio"))
+    for p in b.data.polygons:
+        c = p.center; n = noise.noise(Vector((c.x * 1.4, c.y * 1.4, c.z * 1.4 + 3.1)))
+        if n > -.02 and c.x < 1.35 and c.z > -.3: p.material_index = 1
+    def fin(name, pts, m="koio", parent=fish, origin=None):
+        me = bpy.data.meshes.new(name); n = len(pts); verts = [Vector(p) for p in pts] + [Vector(p) + Vector((0, .012, 0)) for p in pts]
+        faces = [list(range(n)), list(range(2 * n - 1, n - 1, -1))] + [[i, (i + 1) % n, n + (i + 1) % n, n + i] for i in range(n)]
+        me.from_pydata([tuple(v) for v in verts], [], faces); o = bpy.data.objects.new(name, me); bpy.context.collection.objects.link(o)
+        bpy.context.view_layer.objects.active = o
+        if origin is not None: set_origin(o, origin)
+        return finish(o, m, smooth=False, parent=parent)
+    tail = [(-1.5, 0, 0), (-2.25, 0, .62), (-2.05, 0, .2), (-2.15, 0, 0), (-2.05, 0, -.2), (-2.25, 0, -.62)]
+    fin("koi_tail", tail, origin=(-1.5, 0, 0))
+    fin("koi_dorsal", [(.5, 0, .42), (.1, 0, .72), (-.6, 0, .55), (-.9, 0, .28)])
+    for s, nm in ((-1, "L"), (1, "R")):
+        o = fin(f"koi_pec{nm}", [(.75, s * .3, -.2), (.35, s * .75, -.45), (.2, s * .55, -.3)], origin=(.75, s * .3, -.2))
+        tube(f"koi_barbel{nm}", [(1.5, s * .12, -.12), (1.85, s * .35, -.3), (2.1, s * .3, -.6)], .018, "koio", parent=fish, origin=(1.5, s * .12, -.12))
+        sph(f"koi_eye{nm}", .055, (1.28, s * .23, .14), "ink", parent=fish, seg=16)
+    rider = empty("koi_rider", (.15, 0, .48), root)
+    bpy.ops.mesh.primitive_cone_add(vertices=48, radius1=.5, radius2=.14, depth=.85, location=(.15, 0, .88)); pon = active(); pon.name = "koi_poncho"; finish(pon, "tan", sub=1, parent=rider)
+    for s in (-1, 1):
+        tube(f"koi_leg{'L' if s < 0 else 'R'}", [(.1, s * .2, .62), (.42, s * .38, .5), (.45, s * .42, .12)], .085, "grey", parent=rider)
+        sph(f"koi_shoe{'L' if s < 0 else 'R'}", .1, (.52, s * .43, .08), "ink", scale=(1.6, .9, .7), parent=rider)
+    head = empty("koi_head", (.15, 0, 1.35), rider)
+    sph("koi_skull", .26, (.15, 0, 1.52), "cream", scale=(.95, .95, 1.1), parent=head)
+    # the mask faces +X (the way it flies); rebuild the six-dot face rotated onto that side
+    for i, (y, z) in enumerate([(-.07, .07), (.07, .07), (-.07, 0), (.07, 0), (-.07, -.07), (.07, -.07)]):
+        sph(f"koi_dot{i}", .032, (.4, y, 1.55 + z), "ink", scale=(.45, 1, 1), parent=head, seg=12)
+    tor("koi_smile", .1, .014, (.405, 0, 1.47), "ink", rot=(math.pi / 2, 0, math.pi / 2), arc=(-math.pi * .82, -math.pi * .18), parent=head)
+    tor("koi_band", .29, .03, (.15, 0, 1.55), "band", rot=(0, 0, 0), arc=None, parent=head); bpy.data.objects["koi_band"].rotation_euler = (math.pi / 2, 0, 0)
+    for s in (-1, 1): cyl(f"koi_cup{'L' if s < 0 else 'R'}", .1, .08, (.15, s * .29, 1.53), "red", rot=(math.pi / 2, 0, 0), parent=head)
+    for k in range(7):   # dreads, rooted on the back of the head
+        a = (k - 3) * .28; tube(f"koi_hair{k}", [(.0, math.sin(a) * .2, 1.62), (-.3, math.sin(a) * .35, 1.55 - abs(a) * .1), (-.62, math.sin(a) * .5, 1.35)], .035, "hair", parent=head, origin=(0, math.sin(a) * .2, 1.62))
+    scarf = bpy.data.meshes.new("koi_scarf"); n = 10; verts = []; faces = []
+    for i in range(n + 1):
+        x = -i * .16; w = .1 * (1 - i / n * .4); verts += [(.1 + x, -.05, 1.25 + w), (.1 + x, -.05, 1.25 - w)]
+        if i: faces.append([2 * i - 2, 2 * i - 1, 2 * i + 1, 2 * i])
+    scarf.from_pydata(verts, [], faces); so = bpy.data.objects.new("koi_scarf", scarf); bpy.context.collection.objects.link(so)
+    sol = so.modifiers.new("t", "SOLIDIFY"); sol.thickness = .02; finish(so, "orange", parent=rider)
+    arm = empty("koi_arm", (.32, .26, 1.08), rider)
+    tube("koi_armR", [(.32, .26, 1.08), (.55, .4, .95), (.72, .42, 1.05)], .06, "tan", parent=arm)
+    cyl("koi_cup", .07, .14, (.76, .42, 1.1), "cream", parent=arm)
+    lan = empty("koi_lantern", (-.15, -.42, 1.0), rider)
+    tube("koi_lanternArm", [(.1, -.25, 1.08), (-.1, -.4, 1.0), (-.15, -.42, .95)], .05, "tan", parent=lan)
+    cyl("koi_lanternBody", .08, .16, (-.15, -.45, .78), "lamp", parent=lan); cyl("koi_lanternCap", .095, .04, (-.15, -.45, .88), "ink", parent=lan)
+    export("koi")
+
+# ---------- TUBE DANCER: capsule body with the six-dot face, rubber-hose arms/legs (bent in the shader), gloves, sneakers; + a pillar ghost ----------
+def tubeman():
+    reset(); root = empty("tube")
+    bpy.ops.mesh.primitive_cylinder_add(vertices=48, radius=.34, depth=1.5, location=(0, 0, 1.55)); b = active(); b.name = "tube_body"
+    bm = bmesh.new(); bm.from_mesh(b.data); tops = [f for f in bm.faces if abs(f.normal.z) > .9]
+    bmesh.ops.inset_region(bm, faces=tops, thickness=.0); bm.to_mesh(b.data); bm.free(); finish(b, "cream", sub=2, parent=root)
+    for p in b.data.polygons: p.use_smooth = True
+    face6("tube", root, 0, 1.95, -.335, dx=.09, dz=.085, r=.04, smile=.13)
+    for k in range(5):
+        a = (k - 2) * .35; tube(f"tube_hair{k}", [(math.sin(a) * .15, 0, 2.25), (math.sin(a) * .3, .05, 2.55), (math.sin(a) * .45, .1, 2.6)], .03, "hair", parent=root, origin=(math.sin(a) * .15, 0, 2.25))
+    for s, nm in ((-1, "L"), (1, "R")):   # limbs hang straight down from their joint; the shader curls them
+        tube(f"tube_arm{nm}", [(s * .3, 0, 1.75), (s * .3, 0, 1.35), (s * .3, 0, .95)], .055, "cream", parent=root, origin=(s * .3, 0, 1.75))
+        sph(f"tube_arm{nm}_glove", .1, (s * .3, 0, .9), "white", parent=bpy.data.objects[f"tube_arm{nm}"])
+        tube(f"tube_leg{nm}", [(s * .14, 0, .95), (s * .14, 0, .5), (s * .14, 0, .14)], .06, "grey", parent=root, origin=(s * .14, 0, .95))
+        sph(f"tube_leg{nm}_shoe", .1, (s * .14, -.08, .08), "orange", scale=(1, 1.7, .75), parent=bpy.data.objects[f"tube_leg{nm}"])
+    g = empty("ghost", (4, 0, 0))
+    bpy.ops.mesh.primitive_cylinder_add(vertices=32, radius=.3, depth=1.6, location=(4, 0, .8)); gb = active(); gb.name = "ghost_body"
+    bm = bmesh.new(); bm.from_mesh(gb.data); top = [f for f in bm.faces if f.normal.z > .9]; bmesh.ops.delete(bm, geom=[], context="VERTS"); bm.to_mesh(gb.data); bm.free()
+    finish(gb, "lav", sub=2, parent=g)
+    for s in (-1, 1): sph(f"ghost_eye{'L' if s < 0 else 'R'}", .05, (4 + s * .1, -.29, 1.25), "ink", scale=(1, .5, 1.4), parent=g, seg=12)
+    export("tube")
+
+if __name__ == "__main__":
+    os.makedirs(OUT, exist_ok=True); which = sys.argv[1:] or ["mug", "koi", "tube"]
+    for w in which: {"mug": mug, "koi": koi, "tube": tubeman}[w]()
+    print("exported", which, "->", os.path.abspath(OUT))

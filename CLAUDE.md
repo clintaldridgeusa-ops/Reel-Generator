@@ -32,7 +32,7 @@ Read this before touching anything. It is the source of truth for architecture, 
 ```
 core/gl.js         GX runtime: Program (parallel compile, reflected uniforms), Target (RGBA16F/32F), PingPong, pass(), draw()
 core/engine.js     Engine: board registry, per-board frame counter + preroll, dynamic resolution, transitions, post, type layer, auto-VJ director, loop mode
-core/audio.js      Analyzer (AnalyserNode → bands, flux-kick, PLL beat clock, hype, drop), MockAudio (deterministic tempo + energy arc), FeedAudio
+core/audio.js      Analyzer (AnalyserNode → bands, flux-kick, PLL beat clock, hype, drop), scanTrack (whole-file tempo/arc/drops), MockAudio (deterministic tempo + energy arc), FeedAudio
 core/mod.js        damp/Smooth/Spring/Spring3, ease family, noise1/fbm1, loop-safe lfo, beatEnv, route()
 core/camera.js     Camera (springs + handheld fbm + beat push + kick shake) and Shots (orbit, dolly, crane, fly)
 glsl/chunks.js     chunk library + build(body, chunks, {vert})
@@ -42,8 +42,11 @@ sim/fluid.js       stable fluids (advect, vorticity, Jacobi pressure, splat; boa
 sim/feedback.js    recursive framebuffer feedback (board writes one shader body that samples tPrev)
 post/post.js       DOF (golden-angle gather, CoC from alpha depth) → bloom (dual-filter pyramid) → grade → sRGB, + type layer
 post/transitions.js burn, zoom, glitch, whip, luma, flash, melt, iris
-vj/mixer.js        two-deck VJ mixer for Canvas2D clip sets: GPU transitions (13), overlay blends (7), feedback, FX rack, intro/build/peak/breakdown director
+vj/mixer.js        two-deck VJ mixer for Canvas2D + GPU clip sets: GPU transitions (16), overlay blends (7), feedback, FX rack, intro/build/peak/breakdown director
 vj/*-clips.js      clip sets ported verbatim from the game's Brack Box wall
+vj/gotthat3d.js    live 3D clips (mug head, koi rider, tube dancer + ghosts): ink-outlined cel shading, posed by the music
+core/mesh.js       own GLB reader, mat4 helpers, drawTree (pose nodes by name; wave/curl deform roots)
+tools/blender/     headless Blender (pip bpy) scripts that build the characters → assets/3d/*.glb
 boards/*.js        one file per board; boards/index.js lists them
 tools/shoot.py     headless SwiftShader render rig → contact sheet
 index.html         player: board picker, auto-VJ, track/mic input, fullscreen, seamless-loop recorder

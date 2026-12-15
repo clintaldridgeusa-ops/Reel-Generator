@@ -48,7 +48,7 @@ export class Analyzer {
   mapped(dt, e) { const S = this.S, M = this.map, tt = this.el.currentTime, bf = (tt - M.t0) / M.iv, bi = Math.floor(bf);
     S.beat = bi + M.shift; S.phase = bf - bi; S.bpm = 60 / M.iv; S.pulse = Math.exp(-S.phase * 5) * Math.min(1, .3 + S.bass * .9);
     const h = M.hype, x = Math.min(h.length - 1, Math.max(0, tt * M.hfps)), i0 = Math.floor(x), i1 = Math.min(h.length - 1, i0 + 1); S.hype = h[i0] + (h[i1] - h[i0]) * (x - i0);
-    let d = -1; for (const q of M.drops) if (q <= tt + 1e-3) d = q; S.drop = d < 0 ? 999 : tt - d;
+    let d = -1, nx = 999; for (const q of M.drops) { if (q <= tt + 1e-3) d = q; else nx = Math.min(nx, q - tt); } S.drop = d < 0 ? 999 : tt - d; S.nextDrop = nx;
     S.level = e; S.t = tt; S.track = tt; return S; }
   clock(t, dt, kick) { const S = this.S; S.bpm = 60 / this.iv;
     const ph = (t - this.lastBeatT) / this.iv;
@@ -107,7 +107,11 @@ export function scanTrack(buf) {
   const cand = []; for (let j = 20; j < H - 40; j++) { let pre = 1; for (let k = j - 100; k < j - 10; k += 10) pre = Math.min(pre, mean(k, k + 20)); const post = mean(j, j + 40), d = post - pre;
     if (d > .35 && post > .6) cand.push([d, j]); }
   cand.sort((a, b) => b[0] - a[0]); const drops = [];
-  for (const [d, j] of cand) { let tt = j / hfps; tt = t0 + Math.round((tt - t0) / iv) * iv; if (drops.every(q => Math.abs(q - tt) > 24)) drops.push(tt); }
+  // the arc is smoothed, so a candidate lands late: walk back to the sharpest 1 s energy step in the 5 s before it (+1 s after)
+  const ce = new Float64Array(F + 1); for (let f = 0; f < F; f++) ce[f + 1] = ce[f] + e[f]; const win = Math.round(fps);
+  const step = f => (ce[Math.min(F, f + win)] - ce[f]) / win - (ce[f] - ce[Math.max(0, f - win)]) / win;
+  const sharpen = tt => { let bf = Math.round(tt * fps), bv = -1e9; for (let f = Math.max(win, Math.round((tt - 5) * fps)); f <= Math.min(F - win, Math.round((tt + 1) * fps)); f++) { const v = step(f); if (v > bv) { bv = v; bf = f; } } return bf / fps; };
+  for (const [d, j] of cand) { let tt = sharpen(j / hfps); tt = t0 + Math.round((tt - t0) / iv) * iv; if (drops.every(q => Math.abs(q - tt) > 24)) drops.push(tt); }
   drops.sort((a, b) => a - b);
   // phrase alignment: the first drop (or the loudest entry) sits on beat 0 mod 16; beats before the start stay non-negative
   const anchor = drops.length ? Math.round((drops[0] - t0) / iv) : 0, shift = ((16 - anchor % 16) % 16) + 16 * Math.ceil(Math.max(0, -anchor) / 16);

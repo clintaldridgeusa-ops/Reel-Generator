@@ -56,9 +56,10 @@ export class Target {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filt); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filt);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, wrap); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, wrap);
     this.fbo = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, this.tex, 0);
+    if (o.depth) { this.rb = gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, this.rb); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, w, h); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, this.rb); }   // mesh boards
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   }
-  dispose() { const gl = this.gx.gl; gl.deleteTexture(this.tex); gl.deleteFramebuffer(this.fbo); }
+  dispose() { const gl = this.gx.gl; gl.deleteTexture(this.tex); gl.deleteFramebuffer(this.fbo); this.rb && gl.deleteRenderbuffer(this.rb); }
 }
 export class PingPong {
   constructor(gx, w, h, o) { this.a = new Target(gx, w, h, o); this.b = new Target(gx, w, h, o); this.w = w; this.h = h; }
