@@ -111,8 +111,9 @@ export function GotThat3D(gx) {
   const INF = [["#ff8a2a", "#ffe08a"], ["#ff8ac8", "#ffffff"], ["#8a6ad8", "#ffb84a"]].map(([b2, f]) => [hex(b2).map(v => Math.pow(v, 1)), hex(f)]);
   function inflate(T, a) { const m = models.inflat; sky(T, a.v + 3, 2, a.now * .25, [.5, .78]); if (!m) return;
     const { P, hy, now, S } = a, asp = T.w / T.h, dr = S.drop < 900 ? S.drop : 99;
-    const fold = dr < .3 ? dr / .3 : dr < 2.2 ? 1 - Math.exp(-(dr - .3) * 3) * Math.cos((dr - .3) * 9) * 1 : 1;   /* 0 = flat, overshoots back past 1 */
-    const sag = hy < .25 ? .78 + hy : 1, sy = Math.max(.12, (dr < .3 ? 1 - .85 * (dr / .3) : fold) * sag);
+    // drop: fold flat over .2 s, lie flat until .65 s (after the flash has cleared), then blast back up past full height
+    const up = dr - .65, fold = dr < .2 ? 1 - .88 * (dr / .2) : dr < .65 ? .12 : up < 2 ? 1 - .88 * Math.exp(-up * 3) * Math.cos(up * 9) : 1;
+    const sag = hy < .25 ? .78 + hy : 1, sy = Math.max(.12, fold * sag);
     const C = cam([Math.sin(now * .15) * 1.5, 1.5, 10 - hy * .8], [0, 2.55, 0], asp, .62);
     [[-3.3, -1.2, 0], [0, 0, 1], [3.3, -.6, 2]].forEach(([x, z, k]) => { const ph = now * (3.5 + 5 * hy) + k * 2.1, A = (.2 + .65 * hy) * (dr < 2.2 ? 1.6 : 1);
       const w1 = [A, 1.5, -ph, 0], w2 = [A * .55, 2.3, -ph * 1.37 + k, 0], ramp = y => Math.max(0, Math.min(1, (y - .5) / 3)), at = (y, w) => w[0] * ramp(y) * Math.sin(y * w[1] + w[2]);

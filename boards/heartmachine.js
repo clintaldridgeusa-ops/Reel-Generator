@@ -11,6 +11,6 @@ export default {
   post: { exposure: 1, tonemap: 0, gamma: [.4545, .4545, .4545], bloom: .2, halation: 0, vignette: .25, grain: 0, ca: 0, sat: 1 },
   create(E) { const clips = HeartMachineClips(), g3 = HeartMachine3D(E.gx);
     const set = { ...clips, gpu: g3, hot: [...clips.hot, "hmHeart3d", "hmRig3d", "hmOcto3d"], accents: ["#e8ff1a", "#ff2a2a", "#ff8a2a", "#2a9aff", "#9aff2a"], blends: ["screen", "difference", "lighten"],
-      noMirror: ["hmCollage", "hmStack", "hmHeart3d", "hmRig3d", "hmOcto3d"], minBeat: {}, busy: ["hmCollage", "hmMyco"] };
+      noMirror: ["hmCollage", "hmStack", "hmHeart3d", "hmRig3d", "hmOcto3d"], minBeat: {}, busy: ["hmCollage", "hmMyco"], dropFavs: ["hmHeart3d"] };
     return createMixer(E, set, { res: 2, force: () => window.GT_SCENE }); },
 };

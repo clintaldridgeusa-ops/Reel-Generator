@@ -73,6 +73,7 @@ export class FeedAudio { constructor(fn) { this.fn = fn; this.S = new AudioState
 
 // Whole-track scan (runs once when a file is loaded). Returns the tempo, a beat grid aligned so the first drop lands on a
 // 16-beat phrase line, an energy arc normalised against the whole song (hype 0..1 at 10/s), and drop times in seconds.
+export const SCAN_VERSION = 3;   // logged by the player, so a review can tell which scanner a browser actually ran
 export function scanTrack(buf) {
   const sr = buf.sampleRate, n = buf.length, L = buf.getChannelData(0), R = buf.numberOfChannels > 1 ? buf.getChannelData(1) : L;
   const hop = Math.round(sr / 100), F = Math.floor(n / hop), fps = sr / hop;

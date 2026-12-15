@@ -119,11 +119,11 @@ export function createMixer(E, set, opt = {}) {
     measure(c, name + (iv ? "|i" : "|n")); gx.upload(tex[k], c); };
   const section = S => { const sinceDrop = S.drop * (S.bpm || 120) / 60;
     if (hadDrop && sinceDrop < 32 && hs > .5) return "peak"; if (hs > .7) return "peak"; if (hs > .4) return "build"; return hadDrop ? "breakdown" : "intro"; };
-  const choose = (hot, S) => { const pool = names.filter(k => !vj.recent.includes(k) && k !== vj.over && k !== vj.cur && k !== vj.nxt && (S ? S.beat >= (minBeat[k] || 0) : true) && (!gpu.clips[k] || gpu.ok(k))), p2 = hot ? pool.filter(k => set.hot.includes(k)) : pool, L = p2.length ? p2 : pool;
+  const choose = (hot, S) => { const pool = names.filter(k => !vj.recent.includes(k) && k !== vj.over && k !== vj.cur && k !== vj.nxt && !(vj.saveFavs && (set.dropFavs || []).includes(k)) && (S ? S.beat >= (minBeat[k] || 0) : true) && (!gpu.clips[k] || gpu.ok(k))), p2 = hot ? pool.filter(k => set.hot.includes(k)) : pool, L = p2.length ? p2 : pool;
     if (set.weight) { const w = L.map(set.weight), tot = w.reduce((a, c) => a + c, 0); let r = rnd() * tot; for (let i = 0; i < L.length; i++) { r -= w[i]; if (r <= 0) return L[i]; } } return pick(L); };
   function go(t, S, hot, kind, dur) {
     const X = SECT[vj.sect]; if (vj.nxt) { vj.cur = vj.nxt; vj.cv = vj.nv; vj.nxt = null; }
-    const n = choose(hot, S); vj.nxt = n; vj.nv = 1 + (rnd() * 1e6 | 0); vj.t0 = t; vj.kind = kind || bagPick(vj.sect); vj.seed = rnd() * 100;
+    const n = vj.forceNext && vj.forceNext !== vj.cur ? vj.forceNext : choose(hot, S); vj.forceNext = null; vj.nxt = n; vj.nv = 1 + (rnd() * 1e6 | 0); vj.t0 = t; vj.kind = kind || bagPick(vj.sect); vj.seed = rnd() * 100;
     vj.dur = dur || X.dur[0] + rnd() * (X.dur[1] - X.dur[0]); vj.recent.push(n); if (vj.recent.length > Math.min(4, names.length - 2)) vj.recent.shift();
     fxRoll(X, n); vj.acc = pick(acc);
     vj.over = null; if (rnd() < X.over && !busy.includes(n)) { const op = names.filter(k => k !== n && k !== vj.cur && !busy.includes(k) && S.beat >= (minBeat[k] || 0) && (!gpu.clips[k] || gpu.ok(k))), o = op.length ? pick(op) : null; if (o) { vj.over = o; vj.ov = 1 + (rnd() * 1e6 | 0); vj.om = BLENDS.indexOf(pick(set.blends || BLENDS)); vj.overTo = S.beat + 8 + (rnd() * 3 | 0) * 8; } }
@@ -143,12 +143,16 @@ export function createMixer(E, set, opt = {}) {
       if (t < vj.t0) vj.t0 = t; if (t < flashAt) flashAt = -9;   // time went backwards (seek / loop export): no stale transition or flash
       hs += (S.hype - hs) * Math.min(1, dt * 1.5); vj.sect = section(S); const X = SECT[vj.sect]; fxS += (X.fx - fxS) * Math.min(1, dt * .8);
       const dropped = S.drop < lastDrop - .5; lastDrop = S.drop; if (S.drop > 900) hadDrop = false;   // a looping track starts its arc again
-      if (dropped) { hadDrop = true; vj.lastCut = S.beat; vj.sect = "peak"; go(t, S, true, pick(["punch", "glitch", "zoom", "iris"]), .2 + rnd() * .25); vj.fb = .7; vj.at = nextAt(S.beat, 16); flashAt = t; }
+      if (dropped && set.dropFavs && rnd() < .6) vj.forceNext = pick(set.dropFavs.filter(k => !gpu.clips[k] || gpu.ok(k)).concat([null]));   // some clips are built for the drop
+      const onFav = dropped && (set.dropFavs || []).find(k => k === vj.nxt || k === vj.cur);   // a drop clip already up: the drop lands on it, no cut away
+      if (onFav) { vj.forceNext = null; hadDrop = true; vj.lastCut = S.beat; vj.sect = "peak"; vj.cur = onFav; if (vj.nxt === onFav) vj.cv = vj.nv; vj.nxt = null; vj.over = null; vj.kal = 0; vj.fb = .5; vj.at = nextAt(S.beat, 16); flashAt = t; }
+      else if (dropped) { hadDrop = true; vj.lastCut = S.beat; vj.sect = "peak"; go(t, S, true, pick(["punch", "glitch", "zoom", "iris"]), .2 + rnd() * .25); vj.fb = .7; vj.at = nextAt(S.beat, 16); flashAt = t; }
       if (vj.over && S.beat >= vj.overTo) vj.over = null;
       const dropSoon = (S.nextDrop ?? 999) * (S.bpm || 120) / 60 < 8;   // the drop gets the cut: don't spend one just before it
       const toDrop = (S.nextDrop ?? 999) * (S.bpm || 120) / 60, held = S.beat - (vj.lastCut ?? S.beat);
       // a long hold before a drop still gets one quick cut, as long as it finishes 2 beats before the hit
       const squeeze = dropSoon && held >= 24 && toDrop >= 4 && !vj.nxt;
+      vj.saveFavs = dropSoon;   // drop clips are saved for the hit itself
       if (dropSoon && vj.at <= S.beat && !squeeze) vj.at = S.beat + 1;
       if (squeeze) { go(t, S, false, null, Math.min(1.2, (toDrop - 2) * 60 / (S.bpm || 120))); vj.lastCut = S.beat; vj.at = S.beat + 16; }
       else if (S.beat >= vj.at && !vj.nxt && !dropSoon) { vj.lastCut = S.beat; go(t, S, vj.sect === "peak" && rnd() < .5); vj.at = nextAt(S.beat, pick(X.gaps)); vj.fxAt = nextAt(S.beat, 16); }
@@ -167,7 +171,7 @@ export function createMixer(E, set, opt = {}) {
       const hard = P > .85 && hy > .6, gseed = Math.floor(t * 30);
       gx.pass(pF, out, { ...c, tSrc: pp.read.tex, uFx: fxS, uZoom: .03 * P * fxS * hy, uSplit: (.0015 + .006 * P * hy) * fxS, uGhost: P > .7 && hy > .5 ? P * fxS : 0,
         uGlitch: hard ? hy * fxS : 0, uGSeed: gseed, uHue: vj.hue * fxS * (.5 + .5 * Math.sin(t * .4)), uStrobe: (P > .9 && hy > .78 && S.beat % 2 === 0 && vj.sect === "peak" && !(lumOf(vj.cur, vj.cv) > .6)) ? .12 * fxS : 0,
-        uFlash: Math.max(0, 1 - (t - flashAt) / .35) * (Math.max(lumOf(vj.cur, vj.cv) || 0, vj.nxt ? lumOf(vj.nxt, vj.nv) || 0 : 0) > .5 ? .1 : .55), uDuo: (vj.duo || 0) * fxS, uDuoA: vj.duoA || [0, 0, 0], uDuoB: vj.duoB || [1, 1, 1], uPost: (vj.post || 0) * fxS, uDim: hy < .5 ? Math.min(vj.sect === "intro" ? .14 : .3, (.5 - hy) * .9) * (opt.dim ?? 1) : 0, uScan: .14, uLines: H });
+        uFlash: Math.max(0, 1 - (t - flashAt) / .35) * ((gpu.clips[vj.cur] || (vj.nxt && gpu.clips[vj.nxt])) ? .18 : 1) * (Math.max(lumOf(vj.cur, vj.cv) || 0, vj.nxt ? lumOf(vj.nxt, vj.nv) || 0 : 0) > .5 ? .1 : .55), uDuo: (vj.duo || 0) * fxS, uDuoA: vj.duoA || [0, 0, 0], uDuoB: vj.duoB || [1, 1, 1], uPost: (vj.post || 0) * fxS, uDim: hy < .5 ? Math.min(vj.sect === "intro" ? .14 : .3, (.5 - hy) * .9) * (opt.dim ?? 1) : 0, uScan: .14, uLines: H });
       return out; },
   };
   return api;
