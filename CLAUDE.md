@@ -127,7 +127,7 @@ Ten track boards, one per song on the tapes (A sides then B sides), built from C
 | A1 | exit | eXit | Chrome tribal sigil, round hill door, red grid; door blows open on the drop | Ready for review |
 | A2 | sludge | Sludge | Moving copperplate engraving: hooded procession, gothic nave, black sun, gold only | Ready for review |
 | A3 | convex | Convex | Optical bench: chrome ferrofluid (spikes = bands), glass torus lens, op-art floor | Ready for review |
-| A4 | gotthat | Got That | The game's original six-dot clips, mixed live: two decks + overlay, 13 transitions, FX rack, section pacing (vj/mixer.js) | Ready for review |
+| A4 | gotthat | Got That | The game's six-dot clips (spruced) + live 3D mug head, koi rider, tube dancer, inflatable tube men; two decks + overlay, 16 transitions, FX rack, song-aware pacing | Ready for review |
 | A5 | heartmachine | Heart Machine | Heart in a chrome cage, tubes into horn-loaded birch cabinets, ECG | Ready for review |
 | B1 | breakofdawn | Break of Dawn | Zebra op-art mountains, night to sunrise over the track, cursor-hand ring | Ready for review |
 | B2 | pacmanflip | Pac Man Flip | Neon maze, cassette chomper, four Sherm chasers, flip on the drop (own cast only) | Ready for review |

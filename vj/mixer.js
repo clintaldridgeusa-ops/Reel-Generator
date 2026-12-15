@@ -43,7 +43,7 @@ vec3 trans(vec2 uv){
   if(uKind==9){ float l=lum(B(uv)), th=E*1.25-.12; vec3 c=l<th?B(uv):A(uv);                          // luma key: the new clip's shadows arrive first
     return mix(c,uAcc,smoothstep(.04,0.,abs(l-th))*.7*step(E,.995)); }
   if(uKind==10){ float d=length(p); vec2 off=normalize(p+1e-4)*sin(d*38.-E*24.)*.018*sin(E*PI);    // ripple
-    return mix(A(uv+off),B(uv+off),smoothstep(E*1.5-.35,E*1.5-.15,1.-d)); }
+    float r=E*1.6; return mix(A(uv+off),B(uv+off),1.-smoothstep(r-.1,r,d)); }   // the new clip grows out from the centre
   if(uKind==11){ float bd=floor(uv.y*26.), st=floor(E*14.), h=h21(vec2(bd,st+uSeed));                // glitch cut: rows tear, rgb splits, cut lands
     float dx=(h-.5)*.35*sin(E*PI); vec2 u=uv+vec2(dx,0.); bool nb=h21(vec2(bd*1.7,st))<E;
     vec3 c=vec3(nb?B(u+vec2(.01,0.)).r:A(u+vec2(.01,0.)).r, nb?B(u).g:A(u).g, nb?B(u-vec2(.01,0.)).b:A(u-vec2(.01,0.)).b); return c; }
@@ -143,14 +143,18 @@ export function createMixer(E, set, opt = {}) {
       if (t < vj.t0) vj.t0 = t; if (t < flashAt) flashAt = -9;   // time went backwards (seek / loop export): no stale transition or flash
       hs += (S.hype - hs) * Math.min(1, dt * 1.5); vj.sect = section(S); const X = SECT[vj.sect]; fxS += (X.fx - fxS) * Math.min(1, dt * .8);
       const dropped = S.drop < lastDrop - .5; lastDrop = S.drop; if (S.drop > 900) hadDrop = false;   // a looping track starts its arc again
-      if (dropped) { hadDrop = true; vj.sect = "peak"; go(t, S, true, pick(["punch", "glitch", "zoom", "iris"]), .2 + rnd() * .25); vj.fb = .7; vj.at = nextAt(S.beat, 16); flashAt = t; }
+      if (dropped) { hadDrop = true; vj.lastCut = S.beat; vj.sect = "peak"; go(t, S, true, pick(["punch", "glitch", "zoom", "iris"]), .2 + rnd() * .25); vj.fb = .7; vj.at = nextAt(S.beat, 16); flashAt = t; }
       if (vj.over && S.beat >= vj.overTo) vj.over = null;
       const dropSoon = (S.nextDrop ?? 999) * (S.bpm || 120) / 60 < 8;   // the drop gets the cut: don't spend one just before it
-      if (dropSoon && vj.at <= S.beat) vj.at = S.beat + 1;
-      if (S.beat >= vj.at && !vj.nxt && !dropSoon) { go(t, S, vj.sect === "peak" && rnd() < .5); vj.at = nextAt(S.beat, pick(X.gaps)); vj.fxAt = nextAt(S.beat, 16); }
-      else if (S.beat >= vj.fxAt) { if (rnd() < .5) fxRoll(X, vj.cur); vj.fxAt = nextAt(S.beat, 16); }
+      const toDrop = (S.nextDrop ?? 999) * (S.bpm || 120) / 60, held = S.beat - (vj.lastCut ?? S.beat);
+      // a long hold before a drop still gets one quick cut, as long as it finishes 2 beats before the hit
+      const squeeze = dropSoon && held >= 24 && toDrop >= 4 && !vj.nxt;
+      if (dropSoon && vj.at <= S.beat && !squeeze) vj.at = S.beat + 1;
+      if (squeeze) { go(t, S, false, null, Math.min(1.2, (toDrop - 2) * 60 / (S.bpm || 120))); vj.lastCut = S.beat; vj.at = S.beat + 16; }
+      else if (S.beat >= vj.at && !vj.nxt && !dropSoon) { vj.lastCut = S.beat; go(t, S, vj.sect === "peak" && rnd() < .5); vj.at = nextAt(S.beat, pick(X.gaps)); vj.fxAt = nextAt(S.beat, 16); }
+      else if (S.beat >= vj.fxAt) { if (rnd() < .5 || held >= 24) fxRoll(X, vj.cur); vj.fxAt = nextAt(S.beat, held >= 24 ? 8 : 16); }
       if (vj.over) { const a = lumOf(vj.cur, vj.cv), o = lumOf(vj.over, vj.ov); if (a > .55 && o > .55) vj.over = null; }   // two pale layers stacked = mush
-      if (noMirror.includes(vj.cur) || (vj.nxt && noMirror.includes(vj.nxt))) vj.kal = 0;
+      if (noMirror.includes(vj.cur) || (vj.nxt && noMirror.includes(vj.nxt)) || (vj.over && noMirror.includes(vj.over))) vj.kal = 0;
       if (opt.force && names.includes(opt.force())) { vj.cur = opt.force(); vj.nxt = null; vj.over = null; }
       if (window.VJ_RAW) { vj.fb = 0; vj.kal = 0; vj.over = null; vj.hue = 0; vj.duo = 0; vj.post = 0; }   // debug: clips as drawn, no mixer FX
       const P = S.pulse, hy = S.hype, b = S.bass, now = t;
@@ -163,7 +167,7 @@ export function createMixer(E, set, opt = {}) {
       const hard = P > .85 && hy > .6, gseed = Math.floor(t * 30);
       gx.pass(pF, out, { ...c, tSrc: pp.read.tex, uFx: fxS, uZoom: .03 * P * fxS * hy, uSplit: (.0015 + .006 * P * hy) * fxS, uGhost: P > .7 && hy > .5 ? P * fxS : 0,
         uGlitch: hard ? hy * fxS : 0, uGSeed: gseed, uHue: vj.hue * fxS * (.5 + .5 * Math.sin(t * .4)), uStrobe: (P > .9 && hy > .78 && S.beat % 2 === 0 && vj.sect === "peak" && !(lumOf(vj.cur, vj.cv) > .6)) ? .12 * fxS : 0,
-        uFlash: Math.max(0, 1 - (t - flashAt) / .35) * (Math.max(lumOf(vj.cur, vj.cv) || 0, vj.nxt ? lumOf(vj.nxt, vj.nv) || 0 : 0) > .6 ? .12 : .55), uDuo: (vj.duo || 0) * fxS, uDuoA: vj.duoA || [0, 0, 0], uDuoB: vj.duoB || [1, 1, 1], uPost: (vj.post || 0) * fxS, uDim: hy < .5 ? Math.min(vj.sect === "intro" ? .14 : .3, (.5 - hy) * .9) * (opt.dim ?? 1) : 0, uScan: .14, uLines: H });
+        uFlash: Math.max(0, 1 - (t - flashAt) / .35) * (Math.max(lumOf(vj.cur, vj.cv) || 0, vj.nxt ? lumOf(vj.nxt, vj.nv) || 0 : 0) > .5 ? .1 : .55), uDuo: (vj.duo || 0) * fxS, uDuoA: vj.duoA || [0, 0, 0], uDuoB: vj.duoB || [1, 1, 1], uPost: (vj.post || 0) * fxS, uDim: hy < .5 ? Math.min(vj.sect === "intro" ? .14 : .3, (.5 - hy) * .9) * (opt.dim ?? 1) : 0, uScan: .14, uLines: H });
       return out; },
   };
   return api;

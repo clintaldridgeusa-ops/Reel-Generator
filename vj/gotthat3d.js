@@ -6,12 +6,13 @@ import { loadGLB, drawTree, M4 } from "../core/mesh.js";
 
 const VS = `#version 300 es
 layout(location=0) in vec3 aP; layout(location=1) in vec3 aN;
-uniform mat4 uM, uL, uVP; uniform vec4 uWave; uniform vec3 uWaveAx, uWaveDir; uniform vec2 uWaveW; uniform float uCurl, uOut; uniform vec3 uCurlDir;
+uniform mat4 uM, uL, uVP; uniform vec4 uWave, uWave2; uniform vec3 uWaveAx, uWaveDir, uWave2Dir; uniform vec2 uWaveW; uniform float uCurl, uOut; uniform vec3 uCurlDir;
 out vec3 vN; out vec3 vW;
 void main(){ vec3 p=(uL*vec4(aP,1.)).xyz, n=normalize(mat3(uL)*aN);
   // wave: a travelling bend along a spine (koi swimming, a body swaying), ramped along the spine
   float s=dot(p,uWaveAx), w=smoothstep(uWaveW.x,uWaveW.y,s), a=uWave.x*w;
   p+=uWaveDir*a*sin(s*uWave.y+uWave.z); n=normalize(n-uWaveAx*dot(uWaveDir,n)*a*uWave.y*cos(s*uWave.y+uWave.z)*.5);
+  float a2=uWave2.x*w; p+=uWave2Dir*a2*sin(s*uWave2.y+uWave2.z); n=normalize(n-uWaveAx*dot(uWave2Dir,n)*a2*uWave2.y*cos(s*uWave2.y+uWave2.z)*.5);   // a second wave on another axis (flailing)
   // curl: a rubber-hose limb hanging down -Y from its joint, bent into an arc toward uCurlDir
   if(abs(uCurl)>1e-3){ vec3 d=uCurlDir, y=vec3(0,1,0); float L=max(0.,-p.y), th=uCurl*L, R=1./uCurl, off=dot(p,d); vec3 rest=p-d*off-y*p.y;
     vec3 c=d*(R*(1.-cos(th)))-y*(R*sin(th)); vec3 nr=d*cos(th)+y*sin(th); p=c+nr*off+rest;
@@ -48,13 +49,13 @@ const SKY = [["#8f8ae0", "#ffb8d8", "#fff1c8"], ["#6a5ab8", "#ff9ab8", "#ffd27a"
 
 export function GotThat3D(gx) {
   const pMesh = gx.program(FS, "gt3dMesh", VS), pBg = gx.program(BG, "gt3dBg"), models = {};
-  const files = { mug: "assets/3d/mug.glb.js", koi: "assets/3d/koi.glb.js", tube: "assets/3d/tube.glb.js" };
+  const files = { mug: "assets/3d/mug.glb.js", koi: "assets/3d/koi.glb.js", tube: "assets/3d/tube.glb.js", inflat: "assets/3d/inflat.glb.js" };
   const base = new URL("../", import.meta.url).href;
   const loading = Promise.all(Object.entries(files).map(([k, f]) => loadGLB(gx, base + f).then(m => models[k] = m).catch(e => console.warn("[REEL] 3D model", k, e))));
   const cam = (eye, at, asp, fov = .55) => { const V = M4.look(eye, at), P = M4.persp(fov, asp, .1, 60); return { uVP: M4.mul(P, V), uCamP: eye }; };
   const sky = (T, v, kind, scroll, sunP = [.78, .7]) => { const s = SKY[v % SKY.length]; gx.gl.clearDepth(1); gx.clear(T, [0, 0, 0, 1]); gx.gl.clear(gx.gl.DEPTH_BUFFER_BIT);
     gx.pass(pBg, T, { uTop: hex(s[0]), uBot: hex(s[1]), uSun: hex(s[2]), uKind: kind, uScroll: scroll, uSunP: sunP }); };
-  const look = (T, extra) => ({ uKey: [.6, .8, .5], uRim: [1, .75, .9], uInk: [.08, .06, .1], uRes2: T.h / 432, uHatch: 1, uWave: [0, 0, 0, 0], uWaveAx: [1, 0, 0], uWaveDir: [0, 0, 1], uWaveW: [-9, -8], uCurl: 0, uCurlDir: [1, 0, 0], ...extra });
+  const look = (T, extra) => ({ uKey: [.6, .8, .5], uRim: [1, .75, .9], uInk: [.08, .06, .1], uRes2: T.h / 432, uHatch: 1, uWave: [0, 0, 0, 0], uWave2: [0, 0, 0, 0], uWave2Dir: [0, 0, 1], uWaveAx: [1, 0, 0], uWaveDir: [0, 0, 1], uWaveW: [-9, -8], uCurl: 0, uCurlDir: [1, 0, 0], ...extra });
 
   // MUG HEAD: turntable sway, bob on the kick, cups squeeze on the pulse, eyes blink, push-in with the hype
   function mughead(T, a) { const m = models.mug; sky(T, a.v, 0, a.now * .3, [.2, .72]); if (!m) return;
@@ -102,5 +103,26 @@ export function GotThat3D(gx) {
     for (let k = 0; k < 6; k++) { const x = -5 + k * 2 + ((k % 2) ? .5 : 0), z = -3 - (k % 3) * .8, y = Math.max(0, Math.sin(bt * Math.PI + k)) * .2 * e;
       drawTree(gx, m, T, pMesh, { ...look(T, { uHatch: 0 }), ...C }, { tube: { hide: true }, ghost: { t: [x - 4, y, z], r: [0, Math.sin(now + k) * .3, Math.sin(bt * Math.PI + k) * .08] } }, {}, { outline: .025 }); }
   }
-  return { progs: [pMesh, pBg], loading, ok: n => !!models[{ mughead3d: "mug", koi3d: "koi", tube3d: "tube" }[n]], clips: { mughead3d: mughead, koi3d: koi, tube3d: tubeman } };
+  // WACKY INFLATABLE TUBE MEN: three on the lot, flailing on two crossed waves; arms whip on the kick;
+  // every drop they fold flat and blast back up with an overshoot; quiet parts they sag
+  const INF = [["#ff8a2a", "#ffe08a"], ["#ff8ac8", "#ffffff"], ["#8a6ad8", "#ffb84a"]].map(([b2, f]) => [hex(b2).map(v => Math.pow(v, 1)), hex(f)]);
+  function inflate(T, a) { const m = models.inflat; sky(T, a.v + 3, 2, a.now * .25, [.5, .78]); if (!m) return;
+    const { P, hy, now, S } = a, asp = T.w / T.h, dr = S.drop < 900 ? S.drop : 99;
+    const fold = dr < .3 ? dr / .3 : dr < 2.2 ? 1 - Math.exp(-(dr - .3) * 3) * Math.cos((dr - .3) * 9) * 1 : 1;   /* 0 = flat, overshoots back past 1 */
+    const sag = hy < .25 ? .78 + hy : 1, sy = Math.max(.12, (dr < .3 ? 1 - .85 * (dr / .3) : fold) * sag);
+    const C = cam([Math.sin(now * .15) * 1.5, 1.5, 10 - hy * .8], [0, 2.55, 0], asp, .62);
+    [[-3.3, -1.2, 0], [0, 0, 1], [3.3, -.6, 2]].forEach(([x, z, k]) => { const ph = now * (3.5 + 5 * hy) + k * 2.1, A = (.2 + .65 * hy) * (dr < 2.2 ? 1.6 : 1);
+      const w1 = [A, 1.5, -ph, 0], w2 = [A * .55, 2.3, -ph * 1.37 + k, 0], ramp = y => Math.max(0, Math.min(1, (y - .5) / 3)), at = (y, w) => w[0] * ramp(y) * Math.sin(y * w[1] + w[2]);
+      const sh = 3.0, dx = at(sh, w1), dz = at(sh, w2), whip = Math.sin(now * 8 + k * 3) * (1 + 2.5 * hy) + P * 2 * (k % 2 ? 1 : -1);
+      const [body, frill] = INF[k], root = M4.mul(M4.trs([x, 0, z]), M4.trs(undefined, M4.euler(0, -x * .06, 0)));
+      // the whole tube squashes in Y (deflate); the blower box counter-scales so it stays put
+      const pose = { inflat: { s: [1, sy, 1] }, inflat_blower: { s: [1, 1 / sy, 1], t: [0, .25 / sy - .25, 0] }, inflat_fan: { s: [1, 1 / sy, 1], t: [0, .25 / sy - .25, 0] },
+        inflat_body: { col: body }, inflat_armL: { col: body, t: [dx, 0, dz], r: [0, 0, -.6 - whip * .25] }, inflat_armR: { col: body, t: [dx, 0, dz], r: [0, 0, .6 - whip * .25] } };
+      for (let q = 0; q < 7; q++) pose["inflat_frill" + q] = { col: frill, r: [Math.sin(now * 9 + q + k) * .3, 0, Math.sin(now * 7 + q * 2) * .35] };
+      // the face, stripes and frills ride the body: same waves, scaled heights
+      const deform = { inflat: { uWave: w1, uWave2: w2, uWaveAx: [0, 1, 0], uWaveDir: [1, 0, 0], uWave2Dir: [0, 0, 1], uWaveW: [.5, 3.5] },
+        inflat_armL: { uCurl: 1.2 + whip * .6, uCurlDir: [-1, 0, 0] }, inflat_armR: { uCurl: 1.2 - whip * .6, uCurlDir: [1, 0, 0] } };
+      drawTree(gx, m, T, pMesh, { ...look(T), ...C }, pose, deform, { outline: .025, root }); });
+  }
+  return { progs: [pMesh, pBg], loading, ok: n => !!models[{ mughead3d: "mug", koi3d: "koi", tube3d: "tube", inflate3d: "inflat" }[n]], clips: { mughead3d: mughead, koi3d: koi, tube3d: tubeman, inflate3d: inflate } };
 }

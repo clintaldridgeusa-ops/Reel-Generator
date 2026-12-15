@@ -171,7 +171,23 @@ def tubeman():
     for s in (-1, 1): sph(f"ghost_eye{'L' if s < 0 else 'R'}", .05, (4 + s * .1, -.29, 1.25), "ink", scale=(1, .5, 1.4), parent=g, seg=12)
     export("tube")
 
+# ---------- WACKY INFLATABLE TUBE MAN: blower box, tall striped tube, six-dot grin, crown frills, two floppy arms ----------
+def inflatable():
+    reset(); root = empty("inflat")
+    bpy.ops.mesh.primitive_cube_add(size=1, location=(0, 0, .25)); bx = active(); bx.name = "inflat_blower"; bx.scale = (.9, .7, .5); bpy.ops.object.transform_apply(scale=True)
+    bv = bx.modifiers.new("b", "BEVEL"); bv.width = .06; bv.segments = 3; finish(bx, "band", smooth=False, parent=root)
+    cyl("inflat_fan", .2, .03, (0, -.36, .25), "ink", rot=(math.pi / 2, 0, 0), parent=root)
+    pts = [(0, 0, .45 + k * .45) for k in range(9)]
+    body = tube("inflat_body", pts, .34, "orange", parent=root); body.data.materials.clear(); body.data.materials.append(mat("orange"))
+    for k, z in enumerate((1.1, 1.9, 2.7)): tor(f"inflat_stripe{k}", .345, .035, (0, 0, z), "white", parent=root)
+    face6("inflat", root, 0, 3.55, -.33, dx=.1, dz=.1, r=.05, smile=.17)
+    for k in range(7):
+        a = (k - 3) * .4; tube(f"inflat_frill{k}", [(math.sin(a) * .2, math.cos(a) * .05, 4.05), (math.sin(a) * .35, math.cos(a) * .1, 4.35), (math.sin(a) * .5, math.cos(a) * .15, 4.45)], .045, "pink", parent=root, origin=(math.sin(a) * .2, 0, 4.05))
+    for s2, nm in ((-1, "L"), (1, "R")):
+        tube(f"inflat_arm{nm}", [(s2 * .3, 0, 3.0), (s2 * .3, 0, 2.5), (s2 * .3, 0, 2.0), (s2 * .3, 0, 1.6)], .11, "orange", parent=root, origin=(s2 * .3, 0, 3.0))
+    export("inflat")
+
 if __name__ == "__main__":
-    os.makedirs(OUT, exist_ok=True); which = sys.argv[1:] or ["mug", "koi", "tube"]
-    for w in which: {"mug": mug, "koi": koi, "tube": tubeman}[w]()
+    os.makedirs(OUT, exist_ok=True); which = sys.argv[1:] or ["mug", "koi", "tube", "inflat"]
+    for w in which: {"mug": mug, "koi": koi, "tube": tubeman, "inflat": inflatable}[w]()
     print("exported", which, "->", os.path.abspath(OUT))
