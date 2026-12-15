@@ -7,6 +7,7 @@
 import bpy, math, os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import hero
+from hero import tor
 hero.export = lambda name: None   # build the models, don't export GLBs
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 BPM, FPS = 140.0, 30
@@ -210,6 +211,91 @@ def hm_heart2():   # 8-beat loop, front-on like Clint's render: the anatomical h
         a = math.tau * (fr - 1) / n; cam.location = (math.sin(a) * .35, -7.4 + .45 * (1 - math.cos(a)) * -.5 + .2, 1.2 + math.sin(a) * .06); cam.keyframe_insert("location", frame=fr)
     key_beats(n, f); render("hm_heart2", n)
 
-SHOTS = dict(hm_heart2=hm_heart2, hm_heart=hm_heart, hm_chrome=hm_chrome, hm_billet=hm_billet_loop, hm_billet_drop=hm_billet_drop)
+def hm_dive():   # 16-beat one-shot: from the glass-box framing, push in through the acrylic into the heart, ride an artery that turns to chrome, fly out into the pipe maze
+    import hero2, random; from mathutils import Vector
+    hero2.hbox2(); materials(); studio(); n = frames(16)
+    bpy.data.materials["pFront"].node_tree.nodes["Emission"].inputs["Strength"].default_value = .28
+    bpy.data.materials["pRim"].node_tree.nodes["Emission"].inputs["Strength"].default_value = 0
+    for nm, loc, e in (("redcore", (0, .45, 1.25), 70), ("redbase", (0, 0, .35), 45), ("redtop", (0, 0, 2.1), 30)):
+        L = bpy.data.lights.new(nm, "POINT"); L.energy = e; L.color = (1, .06, .03); L.shadow_soft_size = .3; o = bpy.data.objects.new(nm, L); bpy.context.collection.objects.link(o); o.location = loc
+    box_objs = [o for o in bpy.data.objects if o.name.startswith("hv") or o.name in ("redcore", "redbase", "redtop")]
+    # --- the artery: wet tissue with glowing branching veins, seen from inside ---
+    mt = bpy.data.materials.new("h_tunnel"); mt.use_nodes = True; b = bsdf(mt)
+    setp(b, Base=(.16, .006, .008, 1), Rough=.25, Coat=1, **{"Coat Roughness": .05}, Emis=RED, EmisS=1)
+    N, Lk = nodes(mt); tc = N.new("ShaderNodeTexCoord"); vo = N.new("ShaderNodeTexVoronoi"); vo.feature = "DISTANCE_TO_EDGE"; vo.inputs["Scale"].default_value = 7
+    wn = N.new("ShaderNodeTexNoise"); wn.inputs["Scale"].default_value = 4; wn.inputs["Detail"].default_value = 6; Lk.new(tc.outputs["Object"], wn.inputs["Vector"])
+    wm = N.new("ShaderNodeVectorMath"); wm.operation = "MULTIPLY_ADD"; wm.inputs[1].default_value = (.5, .5, .5); Lk.new(wn.outputs["Color"], wm.inputs[0]); Lk.new(tc.outputs["Object"], wm.inputs[2]); Lk.new(wm.outputs["Vector"], vo.inputs["Vector"])
+    rp = N.new("ShaderNodeValToRGB"); rp.color_ramp.elements[0].position = 0; rp.color_ramp.elements[1].position = .02; rp.color_ramp.elements[0].color = (1, 1, 1, 1); rp.color_ramp.elements[1].color = (0, 0, 0, 1); Lk.new(vo.outputs["Distance"], rp.inputs["Fac"])
+    mx = N.new("ShaderNodeMix"); mx.data_type = "RGBA"; mx.inputs["A"].default_value = (.02, 0, 0, 1); mx.inputs["B"].default_value = RED; Lk.new(rp.outputs["Color"], mx.inputs["Factor"]); Lk.new(mx.outputs["Result"], b.inputs["Emission Color"])
+    rg = N.new("ShaderNodeTexWave"); rg.wave_type = "RINGS"; rg.inputs["Scale"].default_value = 9; rg.inputs["Distortion"].default_value = 3; Lk.new(tc.outputs["Object"], rg.inputs["Vector"])
+    bu = N.new("ShaderNodeBump"); bu.inputs["Strength"].default_value = .45; bu.inputs["Distance"].default_value = .02; Lk.new(rg.outputs["Fac"], bu.inputs["Height"])
+    bu2 = N.new("ShaderNodeBump"); bu2.inputs["Strength"].default_value = .5; bu2.inputs["Distance"].default_value = .01; Lk.new(rp.outputs["Color"], bu2.inputs["Height"]); Lk.new(bu.outputs["Normal"], bu2.inputs["Normal"]); Lk.new(bu2.outputs["Normal"], b.inputs["Normal"])
+    def cr(pts, u):
+        P = [Vector(p) for p in pts]; P = [P[0] * 2 - P[1]] + P + [P[-1] * 2 - P[-2]]; seg = len(P) - 3; x = min(seg - 1e-6, max(0, u * seg)); i = int(x); t = x - i
+        p0, p1, p2, p3 = P[i:i + 4]; return .5 * ((2 * p1) + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t * t + (-p0 + 3 * p1 - 3 * p2 + p3) * t ** 3)
+    # one spline for the artery and the chrome pipe it turns into; the tube is built from dense samples of it, so the camera rides its centre line
+    ctrl = [(0, -.75, 1.42), (0, -.3, 1.42), (.06, .1, 1.6), (0, .05, 2.0), (-.42, .2, 2.38), (-.95, .8, 2.3), (-1.2, 1.6, 1.92), (-.8, 2.4, 1.62), (0, 3.0, 1.72), (.7, 3.55, 1.92), (1.15, 4.3, 2.0), (1.2, 5.0, 2.0)]
+    US = 8 / 11   # the artery turns to chrome at control point 8
+    art = [tuple(cr(ctrl, i / 120 * US)) for i in range(121)]; chro = [tuple(cr(ctrl, US + i / 40 * (1 - US))) for i in range(41)]
+    tun = [hero.tube("dv_tunA", art, .17, "h_chrome", None, res=24), hero.tube("dv_tunB", chro, .17, "h_chrome", None, res=24)]
+    tun[0].data.materials.clear(); tun[0].data.materials.append(mt)
+    for nm, c, rr in (("dv_flA", chro[0], .2), ("dv_flB", chro[-1], .2)):
+        tor(nm, rr, .035, c, "h_alu", None, rot=(math.pi / 2, 0, 0) if nm == "dv_flB" else (math.pi / 2, 0, .9), seg=(64, 12))
+    # --- the pipe maze beyond the exit (same rules as the live hmPipes clip) ---
+    rnd = random.Random(7); occ = set(); O = Vector((1.2, 12.5, 2.2)); NX, NY, NZ = 11, 7, 6; mz = []
+    DIRS = [Vector(d) for d in ((1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1))]
+    cell = lambda c: O + Vector((c[0] - (NX - 1) / 2, c[1] - (NY - 1) / 2, c[2] - (NZ - 1) / 2))
+    mats = ["h_chrome", "h_hose", "h_redline", "h_chrome", "h_hose", "h_alu"]
+    for k in range(26):
+        c = (rnd.randrange(NX), rnd.randrange(NY), rnd.randrange(NZ))
+        if c in occ: continue
+        occ.add(c); d = rnd.choice(DIRS); cells = [c]; st = 0
+        for _ in range(rnd.randint(8, 16)):
+            opts = [q for q in DIRS if q != -d and 0 <= c[0] + q.x < NX and 0 <= c[1] + q.y < NY and 0 <= c[2] + q.z < NZ and (c[0] + int(q.x), c[1] + int(q.y), c[2] + int(q.z)) not in occ]
+            if not opts: break
+            if d not in opts or (st >= 1 and rnd.random() < .35 + st * .1): d = rnd.choice([q for q in opts if q != d] or opts); st = 0
+            else: st += 1
+            c = (c[0] + int(d.x), c[1] + int(d.y), c[2] + int(d.z)); occ.add(c); cells.append(c)
+        if len(cells) < 3: continue
+        pts = []; P = [cell(q) for q in cells]
+        for i, p in enumerate(P):
+            if 0 < i < len(P) - 1 and (P[i] - P[i - 1]).normalized().dot((P[i + 1] - p).normalized()) < .5:
+                pts += [p - (p - P[i - 1]).normalized() * .3, p + (P[i + 1] - p).normalized() * .3]   # rounded elbow
+            else: pts.append(p)
+        m = mats[k % len(mats)]; mz.append(hero.tube(f"dv_mz{k}", [tuple(q) for q in pts], .085, m, None, res=12))
+        for i in range(1, len(P) - 1, 2): mz.append(tor(f"dv_mzc{k}_{i}", .1, .022, tuple((P[i] + P[i + 1]) / 2 if i + 1 < len(P) else P[i]), "h_alu", None, seg=(32, 8)))
+    for o in [x for x in bpy.data.objects if x.name.startswith("dv_mzc")]:   # collars face along their pipe
+        pass
+    for nm, loc, rot, sz, e, col in (("mzTop", O + Vector((0, 0, 4.5)), (0, 0, 0), (10, 1.5), 2200, (1, 1, 1)), ("mzRim", O + Vector((4, 4, 2)), (0, 1.1, 2.4), (.4, 5), 500, RED[:3]), ("mzSide", O + Vector((-5, -2, 2)), (0, -1.2, .4), (.5, 5), 300, (1, 1, 1))):
+        L = bpy.data.lights.new(nm, "AREA"); L.shape = "RECTANGLE"; L.size, L.size_y = sz; L.energy = e; L.color = col; lo = bpy.data.objects.new(nm, L); bpy.context.collection.objects.link(lo); lo.location = loc; lo.rotation_euler = rot; lo.visible_camera = False; lo.visible_glossy = False
+    for nm, loc, rot, sz, st in (("mzpTop", O + Vector((0, 0, 6)), (0, 0, 0), (12, 3), 5), ("mzpL", O + Vector((-7, 0, 2.5)), (0, 1.5708, 0), (8, 2), 2.5), ("mzpF", O + Vector((0, -9, 4)), (-1.2, 0, 0), (10, 2.5), 1.6)):
+        bpy.ops.mesh.primitive_plane_add(size=1, location=loc, rotation=rot); pl = bpy.context.active_object; pl.name = nm; pl.scale = (*sz, 1); pm = bpy.data.materials.new(nm); pm.use_nodes = True
+        NN = pm.node_tree.nodes; NN.clear(); em = NN.new("ShaderNodeEmission"); em.inputs["Strength"].default_value = st; ou = NN.new("ShaderNodeOutputMaterial"); pm.node_tree.links.new(em.outputs[0], ou.inputs[0]); pl.data.materials.append(pm); pl.visible_camera = False; pl.visible_shadow = False
+    head = bpy.data.lights.new("headlamp", "POINT"); head.energy = 4; head.color = (1, .55, .45); head.shadow_soft_size = .12; hl = bpy.data.objects.new("headlamp", head); bpy.context.collection.objects.link(hl)
+    # --- camera path: three legs, eased; beats 0–5.5 push in, 5.5–12 artery, 12–16 out into the maze ---
+    leg1 = [(0, -7.4, 1.2), (0, -4.2, 1.3), (0, -1.6, 1.4), (0, -.62, 1.42)]
+    leg2 = art[::6] + chro[3::6] + [chro[-1]]
+    leg3 = [(1.2, 5.0, 2.0), (1.2, 5.8, 2.6), (1.2, 6.2, 3.8), (1.2, 6.3, 4.7)]
+    cam, tgt = camera(leg1[0], (0, 0, 1.17), 34); cam.data.dof.aperture_fstop = 8
+    hb, cl = ob("hv_beat"), ob("hv_clamp"); tv = bsdf(mt).inputs["Emission Strength"]; hm = bsdf(bpy.data.materials["h_heart2"]).inputs["Emission Strength"]
+    B1, B2 = 5.5, 12.0
+    bpy.context.preferences.edit.keyframe_new_interpolation_type = "CONSTANT"   # every frame is keyed; visibility must snap
+    def vis(objs, hidden, fr):
+        for o in objs: o.hide_render = hidden; o.keyframe_insert("hide_render", frame=fr)
+    def f(fr, b):
+        k = beat2(b % 1); s = 1 + k * .045; hb.scale = (s, s * .97, s); hb.keyframe_insert("scale", frame=fr)
+        hm.default_value = .25 + k * 2.5; hm.keyframe_insert("default_value", frame=fr); tv.default_value = .4 + k * 3.5; tv.keyframe_insert("default_value", frame=fr)
+        if b < B1: u = (b / B1) ** 2.2; p = cr(leg1, u); q = cr(leg1, min(1, u + .08)) if u > .6 else Vector((0, 0, 1.17)); lens = 34 - 12 * u ** 2; fs = 8
+        elif b < B2: u = (b - B1) / (B2 - B1); p = cr(leg2, u); q = cr(leg2, min(1, u + .02)); lens = 20; fs = 16
+        else: u = 1 - (1 - (b - B2) / (16 - B2)) ** 2.2; p = cr(leg3, u); q = (p + Vector((0, 1, 0))).lerp(O + Vector((0, 0, -.6)), min(1, u * 1.6)); lens = 20 + 8 * u; fs = 11
+        cam.location = p; cam.keyframe_insert("location", frame=fr); tgt.location = q; tgt.keyframe_insert("location", frame=fr)
+        cam.data.lens = lens; cam.data.keyframe_insert("lens", frame=fr); cam.data.dof.aperture_fstop = fs; cam.data.dof.keyframe_insert("aperture_fstop", frame=fr)
+        hl.location = p + (q - p).normalized() * .05; hl.keyframe_insert("location", frame=fr); head.energy = 0 if b < B1 else 4 * (1 - .75 * min(1, max(0, (b - (B1 + (B2 - B1) * US)) / 1.5))) * (1 - min(1, max(0, (b - B2) / 2))); head.keyframe_insert("energy", frame=fr)
+        inside = b >= B1; vis(box_objs, inside, fr); vis(tun, not inside, fr); vis([o for o in bpy.data.objects if o.name.startswith("dv_fl") or o.name.startswith("dv_mz")], not inside, fr)
+    key_beats(n, f)
+    render("hm_dive", n)
+
+
+SHOTS = dict(hm_dive=hm_dive, hm_heart2=hm_heart2, hm_heart=hm_heart, hm_chrome=hm_chrome, hm_billet=hm_billet_loop, hm_billet_drop=hm_billet_drop)
 if __name__ == "__main__":
     for s in (args or list(SHOTS)): SHOTS[s]()
