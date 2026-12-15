@@ -1,0 +1,175 @@
+# Film-quality Heart Machine clips (Dec 2026): the hero models from hero.py rendered in Cycles with real materials (refractive
+# acrylic, mirror chrome, brushed/anodised aluminium, emissive heart tissue with bump-sculpted veins, woven hose) in a black studio
+# with softbox area lights and a glossy floor. Every loop is exactly `beats` beats at BPM, so it can be locked to the song.
+# Run:  blender -b -P tools/blender/render_loops.py -- --gpu [shot ...]   (or: python with the bpy wheel)
+#       python tools/blender/render_loops.py [--preview] [shot ...]   -> renders/<shot>/####.png, then tools/encode_loops.sh -> assets/video/<shot>.mp4
+# On Clint's 3080: --gpu (OptiX/CUDA). Preview here: CPU, 480x216, 12 samples.
+import bpy, math, os, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import hero
+hero.export = lambda name: None   # build the models, don't export GLBs
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
+BPM, FPS = 140.0, 30
+ARGV = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else sys.argv[1:]   # works under `blender -b -P render_loops.py -- ...` too
+args = [a for a in ARGV if not a.startswith("--")]; PREVIEW = "--preview" in ARGV; GPU = "--gpu" in ARGV
+RES = (480, 216) if PREVIEW else (1920, 864); SAMPLES = 12 if PREVIEW else 160
+RED = (1.0, 0.035, 0.015, 1)
+
+# ---------- materials ----------
+def nodes(m): m.use_nodes = True; return m.node_tree.nodes, m.node_tree.links
+def bsdf(m): return m.node_tree.nodes.get("Principled BSDF")
+def setp(b, **kw):
+    alias = {"Base": "Base Color", "Metal": "Metallic", "Rough": "Roughness", "Trans": "Transmission Weight", "Emis": "Emission Color", "EmisS": "Emission Strength",
+             "Aniso": "Anisotropic", "Coat": "Coat Weight", "SSS": "Subsurface Weight", "SSSr": "Subsurface Radius"}
+    for k, v in kw.items():
+        s = b.inputs.get(alias.get(k, k))
+        if s is not None: s.default_value = v
+def bump(m, kind, scale, strength, dist=.02):
+    N, L = nodes(m); b = bsdf(m); tc = N.new("ShaderNodeTexCoord"); tx = N.new(kind); bu = N.new("ShaderNodeBump")
+    L.new(tc.outputs["Object"], tx.inputs["Vector"]); tx.inputs["Scale"].default_value = scale
+    L.new(tx.outputs[0] if kind != "ShaderNodeTexVoronoi" else tx.outputs["Distance"], bu.inputs["Height"]); bu.inputs["Strength"].default_value = strength; bu.inputs["Distance"].default_value = dist
+    L.new(bu.outputs["Normal"], b.inputs["Normal"]); return tx
+def materials():
+    M = bpy.data.materials
+    for m in M:
+        b = bsdf(m) if m.use_nodes else None
+        if not b: continue
+        n = m.name
+        if n == "h_alu": setp(b, Base=(.92, .93, .95, 1), Metal=1, Rough=.3, Aniso=.5); bump(m, "ShaderNodeTexWave", 400, .05, .002)
+        elif n == "h_chrome": setp(b, Base=(.96, .96, .97, 1), Metal=1, Rough=.03)
+        elif n == "h_anod": setp(b, Base=(.03, .03, .035, 1), Metal=1, Rough=.32)
+        elif n == "h_red": setp(b, Base=(.55, .02, .02, 1), Metal=1, Rough=.28)
+        elif n == "h_acryl": setp(b, Base=(1, 1, 1, 1), Metal=0, Rough=.0, Trans=1, IOR=1.49)
+        elif n == "h_heart":   # dark tissue, red subsurface, sculpted by bump, veins glow (strength animated per beat)
+            setp(b, Base=(.35, .02, .02, 1), Rough=.35, SSS=.4, SSSr=(1, .2, .1), Coat=.6, Emis=RED, EmisS=2.0)
+            N, L = nodes(m); tc = N.new("ShaderNodeTexCoord"); vo = N.new("ShaderNodeTexVoronoi"); vo.feature = "DISTANCE_TO_EDGE"; vo.inputs["Scale"].default_value = 4.5
+            wn = N.new("ShaderNodeTexNoise"); wn.inputs["Scale"].default_value = 2.5; wn.inputs["Detail"].default_value = 6
+            wm = N.new("ShaderNodeVectorMath"); wm.operation = "MULTIPLY_ADD"; wm.inputs[1].default_value = (.35, .35, .35)
+            L.new(wn.outputs["Color"], wm.inputs[0]); L.new(tc.outputs["Object"], wm.inputs[2]); L.new(tc.outputs["Object"], wn.inputs["Vector"])
+            L.new(wm.outputs["Vector"], vo.inputs["Vector"])   # warped cells read as branching veins
+            ramp = N.new("ShaderNodeValToRGB"); ramp.color_ramp.elements[0].position = .0; ramp.color_ramp.elements[1].position = .035
+            ramp.color_ramp.elements[0].color = (1, 1, 1, 1); ramp.color_ramp.elements[1].color = (0, 0, 0, 1); L.new(vo.outputs["Distance"], ramp.inputs["Fac"])
+            mix = N.new("ShaderNodeMix"); mix.data_type = "RGBA"; mix.inputs["A"].default_value = (.025, 0, 0, 1); mix.inputs["B"].default_value = RED
+            L.new(ramp.outputs["Color"], mix.inputs["Factor"]); L.new(mix.outputs["Result"], b.inputs["Emission Color"])
+            bu = N.new("ShaderNodeBump"); bu.inputs["Strength"].default_value = .5; bu.inputs["Distance"].default_value = .01; L.new(ramp.outputs["Color"], bu.inputs["Height"])
+            ns = N.new("ShaderNodeTexNoise"); ns.inputs["Scale"].default_value = 30; L.new(tc.outputs["Object"], ns.inputs["Vector"])
+            bu2 = N.new("ShaderNodeBump"); bu2.inputs["Strength"].default_value = .2; L.new(ns.outputs["Fac"], bu2.inputs["Height"]); L.new(bu2.outputs["Normal"], bu.inputs["Normal"])
+            L.new(bu.outputs["Normal"], b.inputs["Normal"])
+        elif n == "h_hose": setp(b, Base=(.02, .02, .022, 1), Rough=.45, Coat=.3); bump(m, "ShaderNodeTexWave", 260, .6, .004)
+        elif n == "h_grille":   # perforated: round holes on a 45 mm grid cut with a transparent mix
+            setp(b, Base=(.12, .12, .13, 1), Metal=1, Rough=.35); N, L = nodes(m); out = N.get("Material Output"); tc = N.new("ShaderNodeTexCoord")
+            v1 = N.new("ShaderNodeVectorMath"); v1.operation = "MULTIPLY"; v1.inputs[1].default_value = (1 / .045, 1 / .045, 1 / .045); L.new(tc.outputs["Object"], v1.inputs[0])
+            v2 = N.new("ShaderNodeVectorMath"); v2.operation = "FRACTION"; L.new(v1.outputs[0], v2.inputs[0])
+            v3 = N.new("ShaderNodeVectorMath"); v3.operation = "SUBTRACT"; v3.inputs[1].default_value = (.5, .5, .5); L.new(v2.outputs[0], v3.inputs[0])
+            v4 = N.new("ShaderNodeVectorMath"); v4.operation = "MULTIPLY"; v4.inputs[1].default_value = (1, 0, 1); L.new(v3.outputs[0], v4.inputs[0])
+            ln = N.new("ShaderNodeVectorMath"); ln.operation = "LENGTH"; L.new(v4.outputs[0], ln.inputs[0])
+            lt = N.new("ShaderNodeMath"); lt.operation = "LESS_THAN"; lt.inputs[1].default_value = .31; L.new(ln.outputs["Value"], lt.inputs[0])
+            tr = N.new("ShaderNodeBsdfTransparent"); mx = N.new("ShaderNodeMixShader"); L.new(lt.outputs[0], mx.inputs[0]); L.new(b.outputs[0], mx.inputs[1]); L.new(tr.outputs[0], mx.inputs[2]); L.new(mx.outputs[0], out.inputs["Surface"])
+        elif n == "h_cone": setp(b, Base=(.03, .03, .03, 1), Rough=.75); bump(m, "ShaderNodeTexWave", 120, .2)
+        elif n == "h_circ":   # mirror chrome; circuit traces glow red on the +x half
+            setp(b, Base=(.96, .96, .97, 1), Metal=1, Rough=.04, Emis=RED, EmisS=0)
+            N, L = nodes(m); tc = N.new("ShaderNodeTexCoord"); br = N.new("ShaderNodeTexVoronoi"); br.feature = "DISTANCE_TO_EDGE"; br.distance = "MANHATTAN"; br.inputs["Scale"].default_value = 7
+            L.new(tc.outputs["Object"], br.inputs["Vector"]); lr = N.new("ShaderNodeMapRange"); lr.inputs["From Min"].default_value = .012; lr.inputs["From Max"].default_value = .004
+            L.new(br.outputs["Distance"], lr.inputs["Value"]); sep = N.new("ShaderNodeSeparateXYZ"); L.new(tc.outputs["Object"], sep.inputs["Vector"])
+            gt = N.new("ShaderNodeMath"); gt.operation = "GREATER_THAN"; gt.inputs[1].default_value = 0.0; L.new(sep.outputs["X"], gt.inputs[0])
+            mul = N.new("ShaderNodeMath"); mul.operation = "MULTIPLY"; L.new(lr.outputs["Result"], mul.inputs[0]); L.new(gt.outputs[0], mul.inputs[1])
+            m2 = N.new("ShaderNodeMath"); m2.operation = "MULTIPLY"; m2.inputs[1].default_value = 6; m2.name = "TraceGlow"; L.new(mul.outputs[0], m2.inputs[0]); L.new(m2.outputs[0], b.inputs["Emission Strength"])
+        elif n == "h_pcb": setp(b, Base=(.01, .012, .01, 1), Rough=.5)
+        elif n == "h_led": setp(b, Base=(0, 0, 0, 1), Emis=RED, EmisS=12)
+
+# ---------- studio ----------
+def studio(accent=RED):
+    sc = bpy.context.scene; w = bpy.data.worlds.new("w"); sc.world = w; w.use_nodes = True; w.node_tree.nodes["Background"].inputs["Color"].default_value = (0, 0, 0, 1)
+    bpy.ops.mesh.primitive_plane_add(size=60); fl = bpy.context.active_object; fl.name = "floor"; m = bpy.data.materials.new("floor"); m.use_nodes = True
+    setp(bsdf(m), Base=(.004, .004, .004, 1), Rough=.25, Coat=.5, **{"Coat Roughness": .08}); fl.data.materials.append(m)
+    def area(name, loc, rot, size, energy, col=(1, 1, 1)):
+        L = bpy.data.lights.new(name, "AREA"); L.shape = "RECTANGLE"; L.size, L.size_y = size; L.energy = energy; L.color = col
+        o = bpy.data.objects.new(name, L); bpy.context.collection.objects.link(o); o.location = loc; o.rotation_euler = rot; o.visible_camera = False; o.visible_glossy = False; return o
+    area("top", (0, 0, 5.5), (0, 0, 0), (5, .8), 900)                                       # long top strip (key)
+    area("side", (-4, -1.5, 2), (0, -1.2, .35), (.4, 4), 420)                                # side strip
+    area("rim", (3.6, 2.6, 2), (0, 1.15, 2.3), (.35, 4), 520, accent[:3])                    # accent rim from behind right
+    area("front", (1.2, -5, 3), (1.1, 0, .2), (3, .25), 160)                                 # thin front strip for the chrome to catch
+    for x in (-1.6, -.9): area("back%d" % int(x * 10), (x, 5, 2.2), (-1.5708, 0, 0), (.18, 3.2), 140)   # twin back strips
+    def panel(name, loc, rot, size, strength, col=(1, 1, 1)):   # emissive softbox panels: invisible to the camera, but metal and glass reflect them
+        bpy.ops.mesh.primitive_plane_add(size=1, location=loc, rotation=rot); o = bpy.context.active_object; o.name = name; o.scale = (*size, 1)
+        mm = bpy.data.materials.new(name); mm.use_nodes = True; N = mm.node_tree.nodes; N.clear(); e = N.new("ShaderNodeEmission"); e.inputs["Strength"].default_value = strength
+        e.inputs["Color"].default_value = (*col, 1); out = N.new("ShaderNodeOutputMaterial"); mm.node_tree.links.new(e.outputs[0], out.inputs[0]); o.data.materials.append(mm)
+        o.visible_camera = False; o.visible_shadow = False; return o
+    panel("pTop", (0, 0, 6), (0, 0, 0), (7, 2.2), 6)
+    panel("pLeft", (-5.5, -1, 2.2), (0, 1.5708, .3), (3.5, 1.2), 3)
+    panel("pRight", (5.5, -.5, 2.2), (0, -1.5708, -.3), (3.5, .6), 2.5)
+    panel("pBack", (0, 7, 2.5), (1.5708, 0, 0), (9, 3), .12)
+    panel("pFront", (0, -8, 2.2), (-1.45, 0, 0), (9, 2.6), 2.2)
+    panel("pRim", (4.5, 3.5, 3.2), (1.5708, 0, 2.3), (.5, 2.5), 8, accent[:3])
+    w.node_tree.nodes["Background"].inputs["Color"].default_value = (.004, .004, .005, 1)
+    sc.render.engine = "CYCLES"; sc.cycles.samples = SAMPLES; sc.cycles.use_denoising = True
+    sc.cycles.max_bounces = 12; sc.cycles.transmission_bounces = 12; sc.cycles.glossy_bounces = 8
+    if GPU:
+        pr = bpy.context.preferences.addons["cycles"].preferences
+        for t in ("OPTIX", "CUDA"):
+            try: pr.compute_device_type = t; pr.get_devices(); break
+            except Exception: pass
+        for d in pr.devices: d.use = True
+        sc.cycles.device = "GPU"
+    sc.render.resolution_x, sc.render.resolution_y = RES; sc.render.fps = FPS; sc.view_settings.view_transform = "AgX"; sc.view_settings.look = "AgX - Punchy"
+    sc.render.image_settings.file_format = "PNG"
+def camera(loc, target, lens=50):
+    c = bpy.data.objects.new("cam", bpy.data.cameras.new("cam")); bpy.context.collection.objects.link(c); c.data.lens = lens
+    t = bpy.data.objects.new("tgt", None); bpy.context.collection.objects.link(t); t.location = target
+    k = c.constraints.new("TRACK_TO"); k.target = t; k.track_axis = "TRACK_NEGATIVE_Z"; k.up_axis = "UP_Y"; c.location = loc
+    bpy.context.scene.camera = c; c.data.dof.use_dof = True; c.data.dof.focus_object = t; c.data.dof.aperture_fstop = 5.6; return c, t
+def frames(beats): return int(round(beats * 60 / BPM * FPS))
+def beat2(ph): return math.exp(-ph * 9) + .6 * (math.exp(-(ph - .2) * 9) if ph > .2 else 0)   # lub-dub
+def render(shot, n):
+    sc = bpy.context.scene; sc.frame_start, sc.frame_end = 1, n; out = os.path.join(ROOT, "renders", shot); os.makedirs(out, exist_ok=True)
+    sc.render.filepath = os.path.join(out, "")
+    only = [int(a.split("=")[1]) for a in ARGV if a.startswith("--frame=")]
+    if only:
+        for f in only: sc.frame_set(f); sc.render.filepath = os.path.join(out, "%04d" % f); bpy.ops.render.render(write_still=True)
+    else: bpy.ops.render.render(animation=True)
+def ob(name): return bpy.data.objects[name]
+def key_beats(n, fn):
+    """call fn(frame, beat_float) on every frame and keyframe what it sets"""
+    sc = bpy.context.scene
+    for f in range(1, n + 1): fn(f, (f - 1) / FPS * BPM / 60)
+
+# ---------- shots ----------
+def hm_heart():   # 8-beat loop: the heart beats lub-dub inside the glass box, the band clamps, veins flare, camera drifts on a closed path
+    hero.hbox(); materials(); studio(); n = frames(8)
+    bpy.data.materials["pFront"].node_tree.nodes["Emission"].inputs["Strength"].default_value = .5   # the acrylic front would mirror it white
+    cam, tgt = camera((0, -6.2, 1.55), (0, 0, 1.12), 33)
+    hb, band = ob("hx_beat"), ob("hx_band"); hm = bpy.data.materials["h_heart"]; es = bsdf(hm).inputs["Emission Strength"]
+    def f(fr, b):
+        ph = b % 1; k = beat2(ph); s = 1 + k * .06; hb.scale = (s, s * .97, s); hb.keyframe_insert("scale", frame=fr)
+        q = 1 - k * .025; band.scale = (q, q, 1); band.keyframe_insert("scale", frame=fr)
+        es.default_value = 1.6 + k * 5; es.keyframe_insert("default_value", frame=fr)
+        a = math.tau * (fr - 1) / n; cam.location = (math.sin(a) * 1.8, -6.6 + math.cos(a) * .3, 1.6 + math.sin(2 * a) * .15); cam.keyframe_insert("location", frame=fr)
+    key_beats(n, f); render("hm_heart", n)
+def hm_chrome():   # 8-beat loop: the chrome heart sways and beats, circuit traces pulse
+    hero.hchr(); materials(); studio(); n = frames(8); cam, tgt = camera((.4, -4.6, 1.5), (0, 0, 1.38), 38)
+    hb = ob("hc_beat"); tg = bpy.data.materials["h_circ"].node_tree.nodes["TraceGlow"].inputs[1]
+    def f(fr, b):
+        ph = b % 1; k = beat2(ph); s = 1 + k * .04; hb.scale = (s, s, s); a = math.tau * (fr - 1) / n
+        hb.rotation_euler = (0, 0, -.5 + math.sin(a) * .5); hb.keyframe_insert("scale", frame=fr); hb.keyframe_insert("rotation_euler", frame=fr)
+        tg.default_value = 2 + k * 18; tg.keyframe_insert("default_value", frame=fr)
+    key_beats(n, f); render("hm_chrome", n)
+def hm_billet_loop():   # 4-beat loop: grille and cone pump on every beat
+    hero.hbil(); materials(); studio(); n = frames(4); cam, tgt = camera((1.8, -3.8, 1.25), (.1, 0, .78), 34)
+    parts = {k: ob(k) for k in ("hb_gr", "hb_lf", "hb_mag", "hb_hf", "hb_drv")}; rest = {k: o.location.copy() for k, o in parts.items()}
+    amt = dict(hb_gr=.12, hb_lf=.06, hb_mag=.1, hb_hf=.04, hb_drv=.08)
+    def f(fr, b):
+        k = math.exp(-(b % 1) * 6)
+        for nm, o in parts.items(): o.location = rest[nm] + __import__("mathutils").Vector((0, -amt[nm] * k, 0)); o.keyframe_insert("location", frame=fr)
+    key_beats(n, f); render("hm_billet", n)
+def hm_billet_drop():   # 4-beat one-shot: the cabinet blows apart on the hit, parts hang, then reassemble on beat 4
+    hero.hbil(); materials(); studio(); n = frames(4); cam, tgt = camera((2.6, -4.4, 1.4), (.1, -.6, .78), 28)
+    parts = {k: ob(k) for k in ("hb_gr", "hb_lf", "hb_mag", "hb_hf", "hb_drv")}; rest = {k: o.location.copy() for k, o in parts.items()}
+    amt = dict(hb_gr=1.5, hb_lf=.6, hb_mag=1.1, hb_hf=.5, hb_drv=1.05); from mathutils import Vector
+    def f(fr, b):
+        out = 1 - math.exp(-b * 7) if b < 3 else (1 - math.exp(-21)) * (1 - ((b - 3) ** 2 * (3 - 2 * (b - 3))))
+        for nm, o in parts.items(): o.location = rest[nm] + Vector((0, -amt[nm] * out, .04 * math.sin(b * 2 + len(nm)) * out)); o.keyframe_insert("location", frame=fr)
+    key_beats(n, f); render("hm_billet_drop", n)
+
+SHOTS = dict(hm_heart=hm_heart, hm_chrome=hm_chrome, hm_billet=hm_billet_loop, hm_billet_drop=hm_billet_drop)
+if __name__ == "__main__":
+    for s in (args or list(SHOTS)): SHOTS[s]()

@@ -6,8 +6,13 @@ import { createMixer } from "../vj/mixer.js";
 import { HeartMachine3D } from "../vj/heartmachine3d.js";
 import { HeartMachineChrome } from "../vj/heartmachine-chrome.js";
 import { HeartMachineHero } from "../vj/heartmachine-hero.js";
+import { VideoClips } from "../vj/videoclips.js";
 
-const CHROME = ["hmBox", "hmChrome", "hmInk", "hmSigilChip", "hmBone", "hmBillet", "hmArteries"];
+// film clips: Cycles renders of the hero models (tools/blender/render_loops.py), beat-locked on the decks
+const FILM = { hmFilmHeart: { src: "assets/video/hm_heart.mp4", beats: 8, bpm: 140 }, hmFilmChrome: { src: "assets/video/hm_chrome.mp4", beats: 8, bpm: 140 },
+  hmFilmBillet: { src: "assets/video/hm_billet.mp4", beats: 4, bpm: 140 }, hmFilmBlast: { src: "assets/video/hm_billet_drop.mp4", beats: 4, bpm: 140, mode: "shot", glow: .3 } };
+const FN = Object.keys(FILM);
+const CHROME = [...FN, "hmBox", "hmChrome", "hmInk", "hmSigilChip", "hmBone", "hmBillet", "hmArteries"];
 // cut Dec 2026 (flat, repetitive) or replaced by a chrome version: star, hex plates, triangles, collage, flat chip, flat mycelium, flat rig
 const CUT = ["hmStar", "hmHex", "hmKnot", "hmCollage", "hmChip", "hmMyco", "hmStack"];
 const HARD = ["hmLaser", "hmSkull", "hmMandala", "hmMaw", "hmSplat", "hmDoors", "hmVinyl", "hmEngrave"], D3 = ["hmHeart3d", "hmRig3d", "hmOcto3d"];
@@ -16,15 +21,15 @@ export default {
   concept: "Black and bone with one violent accent (blood red, acid yellow, rust), everything printed and beaten up: halftone skulls, woodcut thorns, ink splatter, embossed doors that part on the drop, a laser robot, the caged heart. The bass shakes it, the breaks go black.",
   tech: "Canvas2D clips at 2x on decks A/B/C + live GLB 3D clips; GPU mix pass (16 transitions, blends, feedback, mirror fold); FX pass with hit mode (bass shake, kick punch, bar invert, pre-drop blackout); song-aware director.",
   post: { exposure: 1, tonemap: 0, gamma: [.4545, .4545, .4545], bloom: .25, halation: 0, vignette: .3, grain: 0, ca: 0, sat: 1 },
-  create(E) { const old = HeartMachineClips(), hard = HeartMachineHard(), g3 = HeartMachine3D(E.gx), HERO = ["hmBox", "hmChrome", "hmBillet"], gc = HeartMachineChrome(E.gx, HERO), gh = HeartMachineHero(E.gx);
+  create(E) { const old = HeartMachineClips(), hard = HeartMachineHard(), g3 = HeartMachine3D(E.gx), HERO = ["hmBox", "hmChrome", "hmBillet"], gc = HeartMachineChrome(E.gx, HERO), gh = HeartMachineHero(E.gx), gv = VideoClips(E.gx, FILM);
     CUT.forEach(k => delete old.scenes[k]);
-    const gpu = { progs: [...g3.progs],   /* chrome programs are not waited on: their clips join as each one compiles */ ok: n => gh.clips[n] ? gh.ok(n) : gc.clips[n] ? gc.ok(n) : g3.ok(n), clips: { ...g3.clips, ...gc.clips, ...gh.clips } };   /* hero models replace the raymarched box, heart and billet */
+    const gpu = { progs: [...g3.progs],   /* chrome programs are not waited on: their clips join as each one compiles */ ok: n => gv.clips[n] ? gv.ok(n) : gh.clips[n] ? gh.ok(n) : gc.clips[n] ? gc.ok(n) : g3.ok(n), clips: { ...g3.clips, ...gc.clips, ...gh.clips, ...gv.clips } };   /* hero models replace the raymarched box, heart and billet */
     const wt = { hmStar: .3, hmCollage: .4, hmSigil: .5, hmHex: .5, hmKnot: .6, hmMyco: .6 };
     const set = { W: old.W, H: old.H, scenes: { ...old.scenes, ...hard.scenes }, first: "hmDoors",
       bind(ctx, v, S) { old.bind(ctx, v, S); hard.bind(ctx, v, S); },
       gpu, hot: [...hard.hot, ...CHROME, "hmOcto", ...D3], transAdd: ["flow", "flow", "chrome", "burn"], recentN: 7, accents: ["#ffd21e", "#e81c1c", "#ff5a1a", "#ece4d2"], blends: ["screen", "difference", "lighten"],
-      weight: k => CHROME.includes(k) ? 3.5 : HARD.includes(k) ? 2.6 : D3.includes(k) ? 1.6 : wt[k] ?? .8, hit: true,
+      weight: k => k === "hmFilmBlast" ? .6 : FN.includes(k) ? 5 : CHROME.includes(k) ? 3.5 : HARD.includes(k) ? 2.6 : D3.includes(k) ? 1.6 : wt[k] ?? .8, hit: true,
       noMirror: ["hmEngrave", "hmCollage", "hmStack", "hmVinyl", "hmDoors", "hmSkull", "hmLaser", "hmMaw", "hmSplat", ...D3, ...CHROME], noInv: [...HARD, ...CHROME], minBeat: {}, busy: [...CHROME, "hmCollage", "hmMyco", "hmMandala", "hmSplat"],
-      dropFavs: ["hmDoors", "hmBox", "hmBillet", "hmInk", "hmSkull", "hmLaser", "hmMaw", "hmBone"], dropStay: ["hmDoors"], preDrop: ["hmDoors"], clean: CHROME };   // only the doors hold through a drop (they open on it)
+      dropFavs: ["hmFilmBlast", "hmFilmBlast", "hmFilmHeart", "hmDoors", "hmBox", "hmBillet", "hmInk", "hmSkull", "hmLaser", "hmMaw", "hmBone"], dropStay: ["hmDoors"], preDrop: ["hmDoors"], clean: CHROME };   // only the doors hold through a drop (they open on it)
     return createMixer(E, set, { res: 2, hd: true, force: () => window.GT_SCENE }); },
 };
