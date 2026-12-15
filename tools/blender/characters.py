@@ -1,5 +1,5 @@
 # Builds Clint's Got That characters in Blender (headless) and exports one GLB per character.
-# Run: python tools/blender/gotthat_chars.py && python3 tools/glb2js.py   (needs the `bpy` wheel, Blender 4.x/5.x)
+# Run: python tools/blender/characters.py && python3 tools/glb2js.py   (needs the `bpy` wheel, Blender 4.x/5.x)
 # Every object's origin is its joint, so the engine can pose it by rotating nodes. Materials carry flat base colours;
 # the engine does the ink-and-cel shading. Faces are geometry (six dots + a smile), no textures.
 import bpy, bmesh, math, os, sys
@@ -7,7 +7,9 @@ from mathutils import Vector, noise
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "assets", "3d")
 C = dict(cream=(0.95, 0.90, 0.81), ink=(0.07, 0.06, 0.09), coffee=(0.23, 0.14, 0.09), band=(0.17, 0.15, 0.19), orange=(1.0, 0.54, 0.16),
          koiw=(0.98, 0.95, 0.90), koio=(1.0, 0.45, 0.12), tan=(0.85, 0.68, 0.48), grey=(0.55, 0.55, 0.60), lav=(0.70, 0.62, 0.92), pink=(1.0, 0.6, 0.8),
-         lamp=(1.0, 0.86, 0.45), white=(0.98, 0.98, 0.96), red=(0.85, 0.25, 0.18), hair=(0.18, 0.13, 0.11))
+         lamp=(1.0, 0.86, 0.45), white=(0.98, 0.98, 0.96), red=(0.85, 0.25, 0.18), hair=(0.18, 0.13, 0.11),
+         heart=(0.62, 0.04, 0.05), vein=(0.35, 0.02, 0.04), chrome=(0.72, 0.74, 0.80), dark=(0.06, 0.06, 0.07), birch=(0.80, 0.62, 0.40),
+         glass=(0.70, 0.82, 0.92), eye=(1.0, 0.1, 0.08))
 
 def reset():
     bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -16,7 +18,7 @@ def mat(name):
     if not m:
         m = bpy.data.materials.new(name); m.use_nodes = True
         b = m.node_tree.nodes.get("Principled BSDF"); b.inputs["Base Color"].default_value = (*C[name], 1); b.inputs["Roughness"].default_value = .6
-        if name == "lamp": b.inputs["Emission Color"].default_value = (*C[name], 1); b.inputs["Emission Strength"].default_value = 3.0
+        if name in ("lamp", "eye"): b.inputs["Emission Color"].default_value = (*C[name], 1); b.inputs["Emission Strength"].default_value = 3.0
     return m
 def finish(o, m, sub=0, smooth=True, parent=None):
     o.data.materials.clear(); o.data.materials.append(mat(m))
@@ -27,6 +29,7 @@ def finish(o, m, sub=0, smooth=True, parent=None):
     if parent: set_parent(o, parent)
     return o
 def set_parent(o, p):
+    bpy.context.view_layer.update()
     mw = o.matrix_world.copy(); o.parent = p; o.matrix_world = mw
 def active(): return bpy.context.active_object
 def empty(name, loc=(0, 0, 0), parent=None):
@@ -187,7 +190,77 @@ def inflatable():
         tube(f"inflat_arm{nm}", [(s2 * .3, 0, 3.0), (s2 * .3, 0, 2.5), (s2 * .3, 0, 2.0), (s2 * .3, 0, 1.6)], .11, "orange", parent=root, origin=(s2 * .3, 0, 3.0))
     export("inflat")
 
+# ---------- HEART MACHINE: a heart (metaballs) in a chrome cage on a plinth, plumbed up through glass tubes ----------
+def heart():
+    reset(); root = empty("hm")
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=64, ring_count=40, radius=.5, location=(0, 0, 0)); h = active(); h.name = "hm_heart"
+    bm = bmesh.new(); bm.from_mesh(h.data)
+    for v in bm.verts:   # sphere -> heart: point at the bottom, two lobes and a cleft on top, a little lean
+        x, y, z = v.co.x, v.co.y, v.co.z; zn = z / .5
+        if zn < 0: k = 1 + zn * .85; x *= k; y *= k * 1.05; z *= 1.25
+        else: x *= 1 + .3 * zn; z -= .22 * math.exp(-(x / .14) ** 2) * zn
+        y *= .8; v.co = Vector((x + .06 * zn, y, z))
+    bm.to_mesh(h.data); bm.free(); h.location = (0, 0, 1.25); h.rotation_euler = (0, -.18, 0)
+    hb = empty("hm_beat", (0, 0, 1.25), root); finish(h, "heart", parent=hb)
+    for k, pts in enumerate([[(-.25, -.33, 1.55), (-.05, -.42, 1.25), (.1, -.36, .95)], [(.2, -.32, 1.5), (.05, -.42, 1.2), (-.12, -.38, .9)], [(.35, -.2, 1.35), (.45, -.15, 1.0)]]):
+        tube(f"hm_vein{k}", pts, .025, "vein", parent=hb)
+    for k, (x, c) in enumerate([(-.16, "heart"), (.08, "vein"), (.26, "chrome")]):
+        tube(f"hm_tube{k}", [(x, 0, 1.5), (x * 1.3, 0, 2.0), (x * 2.2, .1, 2.6), (x * 3.5, .2, 3.6)], .065, c if c != "chrome" else "glass", parent=root)
+    cyl("hm_plinth", .55, .14, (0, 0, .07), "chrome", parent=root); cyl("hm_post", .1, .55, (0, 0, .42), "chrome", parent=root); cyl("hm_cradle", .25, .05, (0, 0, .7), "chrome", parent=root)
+    cage = empty("hm_cage", (0, 0, 1.25), root)
+    for z in (.5, 2.05): tor(f"hm_ring{int(z*10)}", .78, .035, (0, 0, z), "chrome", parent=cage)
+    for k in range(12):
+        a = k / 12 * math.tau; bar = empty(f"hm_bar{k}", (math.cos(a) * .78, math.sin(a) * .78, 1.27), cage)
+        cyl(f"hm_bar{k}_rod", .022, 1.55, (math.cos(a) * .78, math.sin(a) * .78, 1.27), "chrome", verts=12, parent=bar)
+    for k in range(4):
+        a = k / 4 * math.pi; tor(f"hm_dome{k}", .78, .03, (0, 0, 2.05), "chrome", rot=(math.pi / 2, 0, a), arc=(0, math.pi), parent=cage)
+    for s2, nm in ((-1, "L"), (1, "R")):
+        cl = empty(f"hm_clamp{nm}", (s2 * .5, 0, 1.25), root)
+        cyl(f"hm_clamp{nm}_arm", .05, .5, (s2 * .95, 0, 1.25), "chrome", rot=(0, math.pi / 2, 0), parent=cl)
+        cyl(f"hm_clamp{nm}_pad", .14, .06, (s2 * .7, 0, 1.25), "dark", rot=(0, math.pi / 2, 0), parent=cl)
+    export("heart")
+
+# ---------- HORN CABINET: square HF horn flare over a folded LF horn mouth, birch edges, two ports; the LF cone pumps ----------
+def horn():
+    reset(); root = empty("cab")
+    bpy.ops.mesh.primitive_cube_add(size=1, location=(0, 0, .65)); bx = active(); bx.name = "cab_box"; bx.scale = (1.0, .9, 1.3); bpy.ops.object.transform_apply(scale=True)
+    bm = bmesh.new(); bm.from_mesh(bx.data); front = [f for f in bm.faces if f.normal.y < -.9]
+    r = bmesh.ops.inset_region(bm, faces=front, thickness=.06); bmesh.ops.translate(bm, vec=(0, .02, 0), verts=list({v for f in front for v in f.verts})); bm.to_mesh(bx.data); bm.free()
+    bv = bx.modifiers.new("b", "BEVEL"); bv.width = .03; bv.segments = 2; finish(bx, "dark", smooth=False, parent=root)
+    for z in (0.0, 1.3):
+        bpy.ops.mesh.primitive_cube_add(size=1, location=(0, 0, z)); e = active(); e.name = f"cab_edge{int(z*10)}"; e.scale = (1.02, .92, .04); bpy.ops.object.transform_apply(scale=True); finish(e, "birch", smooth=False, parent=root)
+    for x in (-.51, .51):
+        bpy.ops.mesh.primitive_cube_add(size=1, location=(x, 0, .65)); e = active(); e.name = f"cab_side{'L' if x < 0 else 'R'}"; e.scale = (.03, .92, 1.32); bpy.ops.object.transform_apply(scale=True); finish(e, "birch", smooth=False, parent=root)
+    bpy.ops.mesh.primitive_cone_add(vertices=4, radius1=.6, radius2=.12, depth=.4, location=(0, -.32, 1.0), rotation=(-math.pi / 2, math.pi / 4, 0)); hf = active(); hf.name = "cab_hf"
+    bm = bmesh.new(); bm.from_mesh(hf.data); bmesh.ops.delete(bm, geom=[f for f in bm.faces if len(f.verts) == 4 and f.normal.dot(Vector((0, 0, -1))) > .9], context="FACES"); bm.to_mesh(hf.data); bm.free()
+    sol = hf.modifiers.new("s", "SOLIDIFY"); sol.thickness = .02; finish(hf, "chrome", smooth=False, parent=root)
+    cyl("cab_hfthroat", .1, .05, (0, -.12, 1.0), "dark", rot=(math.pi / 2, 0, 0), parent=root)
+    bpy.ops.mesh.primitive_cube_add(size=1, location=(0, -.4, .45)); m2 = active(); m2.name = "cab_mouth"; m2.scale = (.82, .1, .55); bpy.ops.object.transform_apply(scale=True); finish(m2, "dark", smooth=False, parent=root)
+    lf = empty("cab_lf", (0, -.36, .45), root)
+    bpy.ops.mesh.primitive_cone_add(vertices=48, radius1=.26, radius2=.06, depth=.14, location=(0, -.4, .45), rotation=(math.pi / 2, 0, 0)); c2 = active(); c2.name = "cab_cone"; finish(c2, "chrome", parent=lf)
+    sph("cab_cap", .07, (0, -.47, .45), "dark", scale=(1, .5, 1), parent=lf, seg=16)
+    for x in (-.3, .3): cyl(f"cab_port{'L' if x < 0 else 'R'}", .06, .04, (x, -.46, .13), "dark", rot=(math.pi / 2, 0, 0), parent=root)
+    export("horn")
+
+# ---------- CYBORG OCTOPUS: chrome dome head, red eye, eight tapered tentacles (curled in the shader), in a rounded triangle ----------
+def octo():
+    reset(); root = empty("oc")
+    sph("oc_head", .55, (0, 0, 1.55), "chrome", scale=(1, .95, 1.25), parent=root)
+    tor("oc_seam", .5, .03, (0, 0, 1.5), "dark", parent=root); bpy.data.objects["oc_seam"].scale = (1.05, 1.0, 1)
+    sph("oc_eyering", .17, (0, -.5, 1.5), "dark", scale=(1, .4, 1), parent=root, seg=24); sph("oc_eye", .1, (0, -.56, 1.5), "eye", scale=(1, .5, 1), parent=root, seg=16)
+    for k in range(5): cyl(f"oc_rivet{k}", .025, .02, (math.sin((k - 2) * .35) * .53, -math.cos((k - 2) * .35) * .53 + .02, 1.9), "dark", rot=(math.pi / 2 - .3, 0, (k - 2) * .35), verts=10, parent=root)
+    for k in range(8):
+        a = k / 8 * math.tau + math.pi / 8; x, y = math.cos(a) * .32, math.sin(a) * .32
+        bpy.ops.mesh.primitive_cone_add(vertices=20, radius1=.11, radius2=.02, depth=1.5, location=(x, y, .35)); t = active(); t.name = f"oc_arm{k}"
+        bm = bmesh.new(); bm.from_mesh(t.data); bmesh.ops.subdivide_edges(bm, edges=[e for e in bm.edges if abs(e.verts[0].co.z - e.verts[1].co.z) > .5], cuts=24, use_grid_fill=False); bm.to_mesh(t.data); bm.free()
+        set_origin(t, (x, y, 1.1)); finish(t, "chrome", parent=root)
+        for r in range(5):
+            z = 1.0 - r * .25; sph(f"oc_arm{k}_ring{r}", .1 - r * .015, (x, y, z), "dark", scale=(1, 1, .35), parent=t, seg=12)
+    bpy.ops.mesh.primitive_torus_add(major_radius=1.9, minor_radius=.06, major_segments=3, minor_segments=12, location=(0, .2, 1.1), rotation=(math.pi / 2, math.pi / 2, 0)); tr = active(); tr.name = "oc_tri"
+    finish(tr, "white", smooth=False, parent=root)
+    export("octo")
+
 if __name__ == "__main__":
-    os.makedirs(OUT, exist_ok=True); which = sys.argv[1:] or ["mug", "koi", "tube", "inflat"]
-    for w in which: {"mug": mug, "koi": koi, "tube": tubeman, "inflat": inflatable}[w]()
+    os.makedirs(OUT, exist_ok=True); which = sys.argv[1:] or ["mug", "koi", "tube", "inflat", "heart", "horn", "octo"]
+    for w in which: {"mug": mug, "koi": koi, "tube": tubeman, "inflat": inflatable, "heart": heart, "horn": horn, "octo": octo}[w]()
     print("exported", which, "->", os.path.abspath(OUT))

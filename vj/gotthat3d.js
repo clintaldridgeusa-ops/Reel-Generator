@@ -4,7 +4,7 @@
 import { build } from "../glsl/chunks.js";
 import { loadGLB, drawTree, M4 } from "../core/mesh.js";
 
-const VS = `#version 300 es
+export const VS = `#version 300 es
 layout(location=0) in vec3 aP; layout(location=1) in vec3 aN;
 uniform mat4 uM, uL, uVP; uniform vec4 uWave, uWave2; uniform vec3 uWaveAx, uWaveDir, uWave2Dir; uniform vec2 uWaveW; uniform float uCurl, uOut; uniform vec3 uCurlDir;
 out vec3 vN; out vec3 vW;
@@ -20,7 +20,7 @@ void main(){ vec3 p=(uL*vec4(aP,1.)).xyz, n=normalize(mat3(uL)*aN);
   p+=n*uOut;
   vec4 W=uM*vec4(p,1.); vW=W.xyz; vN=normalize(mat3(uM)*n); gl_Position=uVP*W; }`;
 
-const FS = build(`in vec3 vN; in vec3 vW; uniform vec3 uCol, uKey, uCamP, uRim, uInk; uniform float uEmis, uInkPass, uRes2, uHatch;
+export const FS = build(`in vec3 vN; in vec3 vW; uniform vec3 uCol, uKey, uCamP, uRim, uInk; uniform float uEmis, uInkPass, uRes2, uHatch;
 void main(){ if(uInkPass>.5){ o=vec4(uInk,1.); return; }
   vec3 N=normalize(vN), V=normalize(uCamP-vW); if(dot(N,V)<0.) N=-N;
   float l=dot(N,normalize(uKey)); float band=l>.45?1.:l>-.05?.78:.6;                 // three flat tones, like a marker over ink
@@ -31,7 +31,7 @@ void main(){ if(uInkPass>.5){ o=vec4(uInk,1.); return; }
   o=vec4(c,1.); }`, []);
 
 // backdrops: pastel gradient sky, a sun, soft cloud bands, mountain ridges, paper tooth (kind selects the dressing)
-const BG = build(`uniform vec3 uTop, uBot, uSun; uniform float uKind, uScroll; uniform vec2 uSunP;
+export const BG = build(`uniform vec3 uTop, uBot, uSun; uniform float uKind, uScroll; uniform vec2 uSunP;
 void main(){ vec2 uv=vUv; float asp=uRes.x/uRes.y; vec3 c=mix(uBot,uTop,smoothstep(0.,1.,uv.y));
   vec2 q=(uv-uSunP)*vec2(asp,1.); float sd=length(q); c=mix(c,uSun,smoothstep(.16,.15,sd)); c+=uSun*.25*exp(-sd*4.);
   for(int i=0;i<3;i++){ float fi=float(i); float y=.62+fi*.1+.03*sin(uv.x*6.+fi*2.+uScroll*(.2+fi*.1));
@@ -41,6 +41,9 @@ void main(){ vec2 uv=vUv; float asp=uRes.x/uRes.y; vec3 c=mix(uBot,uTop,smoothst
       vec3 mc=mix(vec3(.55,.45,.75),vec3(.25,.22,.38),fi/2.); float m=smoothstep(h+.003,h,uv.y); c=mix(c,mc,m);
       c=mix(c,vec3(.1,.08,.14),smoothstep(.004,0.,abs(uv.y-h))*m*.8); } }
   if(uKind>1.5){ float g=.06+.012*sin(uv.x*90.); c=mix(c,vec3(.3,.26,.4),smoothstep(g+.002,g,uv.y)); }
+  if(uKind>2.5){ vec2 g=uv*vec2(asp,1.)*14.; float gl=max(smoothstep(.04,0.,abs(fract(g.x)-.5)),smoothstep(.04,0.,abs(fract(g.y)-.5)));   // worn black paper, faint cream grid
+    c=vec3(.05,.045,.05)*(.8+.4*fbm2(uv*vec2(asp,1.)*6.,4))+vec3(.91,.88,.8)*gl*.06; c+=uSun*.08*exp(-length((uv-uSunP)*vec2(asp,1.))*2.5);
+    c*=1.-.25*smoothstep(.5,1.,fbm2(uv*vec2(asp,1.)*3.+7.,4)); }
   c*=.94+.06*fbm2(uv*vec2(asp,1.)*40.,3);
   o=vec4(c,1.); }`, ["hash", "noise"]);
 
