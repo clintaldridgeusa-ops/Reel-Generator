@@ -8,11 +8,11 @@ void main(){ vec2 p=UV(); vec2 uv=vUv;
   float B=texture(tRD,s).g; float bx=texture(tRD,s+vec2(uPx.x,0)).g-texture(tRD,s-vec2(uPx.x,0)).g, by=texture(tRD,s+vec2(0,uPx.y)).g-texture(tRD,s-vec2(0,uPx.y)).g;
   vec3 n=normalize(vec3(-bx*9.,-by*9.,1.)); vec3 v=vec3(0,0,1); vec3 L=normalize(vec3(-.5,.6,.65));
   // chromatophores open on the kick: the pigment threshold slides
-  float pig=smoothstep(.27-uOpen*.04,.31-uOpen*.04,B), core=smoothstep(.31,.35,B), deep=smoothstep(.355,.38,B);
+  float pig=smoothstep(.27-uOpen*.04,.31-uOpen*.04,B), core=smoothstep(.29,.33,B), deep=smoothstep(.335,.37,B);
   vec3 oxb=vec3(.28,.025,.02), saff=vec3(.95,.45,.07), ink=vec3(.015,.006,.01), gold=vec3(1.,.72,.25);
-  vec3 skin=vec3(.55,.5,.47)*.35;
-  vec3 irid=thinFilm(dot(n,v), 1.4+fbm2(s*12.,3)*2.5)*vec3(.3,.7,.85);
-  vec3 alb=mix(skin+irid*.6, mix(saff,oxb,core), pig); alb=mix(alb,ink,deep);
+  vec3 skin=vec3(.42,.3,.24)*.5;
+  vec3 irid=thinFilm(dot(n,v), 1.4+fbm2(s*12.,3)*2.5)*vec3(.2,.75,.8);
+  float glint=smoothstep(.55,.8,fbm2(s*9.+uTime*.02,3)); vec3 alb=mix(skin+irid*.25*glint, mix(saff,oxb,core), pig); alb=mix(alb,ink,deep);
   float wrap=max((dot(n,L)+.4)/1.4,0.); vec3 col=alb*(wrap*1.3+.08);
   col+=vec3(1.,.55,.4)*.12*(1.-pig)*pow(1.-dot(n,v),2.);                 // subsurface glow of thin skin
   col+=softbox(reflect(-v,n),normalize(vec3(-.4,.5,.75)),vec2(.35,.2),vec3(1.))*fres(dot(n,v),.03)*2.5; // wet mucus highlight

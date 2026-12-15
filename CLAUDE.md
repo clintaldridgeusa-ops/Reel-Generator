@@ -121,10 +121,10 @@ export default {
 | 01 | Spore Cathedral | Fungal nave, volumetric shafts, spores | WIP |
 | 02 | Chromatophore | Cephalopod skin, reaction-diffusion | Ready for review |
 | 03 | Suminagashi | Exact marbling ops + fluid current | Ready for review |
-| 04 | Reliquary | Fractal shrine, orbit-trap materials | Needs art pass (reads as an ornament ball) |
+| 04 | Reliquary | Sphere-inversion fractal vaults, pearl + gold, carried lantern | WIP |
 | 05 | Murmuration | 65k-particle flock, Beer-Lambert ink sky | Ready for review |
 | 06 | Lichen Clock | Feedback growth automaton | WIP |
 | 07 | Abyssal Choir | Emission-volume medusae | Ready for review |
-| 08 | Tectonic Hymn | Terrain flyover, lava fissures | Needs lighting pass |
+| 08 | Tectonic Hymn | Terrain flyover, lava fissures | Ready for review |
 | 09 | Glass Orchard | Refraction + dispersion | Ready for review |
 | 10 | Cat Safety Film | Seven-chapter film for the NRM game | Ready for review |
