@@ -205,8 +205,9 @@ def heart():
     # veins run down each lobe (they used to cross and read as a white X)
     for k, pts in enumerate([[(-.12, -.38, 1.55), (-.22, -.36, 1.3), (-.18, -.3, 1.05)], [(.14, -.38, 1.5), (.24, -.34, 1.28), (.2, -.28, 1.05)], [(.35, -.2, 1.35), (.45, -.15, 1.0)]]):
         tube(f"hm_vein{k}", pts, .018, "vein", parent=hb)
+    # the tubes stay in one plane (y = 0) so they can never cross on screen (they read as a white X from the front)
     for k, (x, c) in enumerate([(-.16, "heart"), (.08, "vein"), (.26, "chrome")]):
-        tube(f"hm_tube{k}", [(x, 0, 1.5), (x * 1.3, 0, 2.0), (x * 2.2, .1, 2.6), (x * 3.5, .2, 3.6)], .065, c if c != "chrome" else "glass", parent=root)
+        tube(f"hm_tube{k}", [(x, 0, 1.5), (x * 1.3, 0, 2.0), (x * 2.2, 0, 2.6), (x * 3.5, 0, 3.6)], .065, c if c != "chrome" else "glass", parent=root)
     cyl("hm_plinth", .55, .14, (0, 0, .07), "chrome", parent=root); cyl("hm_post", .1, .55, (0, 0, .42), "chrome", parent=root); cyl("hm_cradle", .25, .05, (0, 0, .7), "chrome", parent=root)
     cage = empty("hm_cage", (0, 0, 1.25), root)
     for z in (.5, 2.05): tor(f"hm_ring{int(z*10)}", .78, .035, (0, 0, z), "chrome", parent=cage)
