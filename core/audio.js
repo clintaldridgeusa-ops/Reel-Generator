@@ -73,7 +73,7 @@ export class FeedAudio { constructor(fn) { this.fn = fn; this.S = new AudioState
 
 // Whole-track scan (runs once when a file is loaded). Returns the tempo, a beat grid aligned so the first drop lands on a
 // 16-beat phrase line, an energy arc normalised against the whole song (hype 0..1 at 10/s), and drop times in seconds.
-export const SCAN_VERSION = 3;   // logged by the player, so a review can tell which scanner a browser actually ran
+export const SCAN_VERSION = 4;   // logged by the player, so a review can tell which scanner a browser actually ran
 export function scanTrack(buf) {
   const sr = buf.sampleRate, n = buf.length, L = buf.getChannelData(0), R = buf.numberOfChannels > 1 ? buf.getChannelData(1) : L;
   const hop = Math.round(sr / 100), F = Math.floor(n / hop), fps = sr / hop;
@@ -95,7 +95,7 @@ export function scanTrack(buf) {
   const comb = (bpm, t0) => { const iv = 60 * fps / bpm; let s = 0; for (let x = t0; x < F; x += iv) s += at(x); return s; };
   let bpm = best, ph = 0; bs = -1;
   for (let b = best - 1.5; b <= best + 1.5; b += .05) { const iv = 60 * fps / b; for (let k = 0; k < 48; k++) { const t0 = iv * k / 48, sc = comb(b, t0); if (sc > bs) { bs = sc; bpm = b; ph = t0; } } }
-  const iv = 60 / bpm, t0 = ph / fps;
+  const iv = 60 / bpm; let t0 = ph / fps;
   // energy arc: 2 s window, bass-weighted, normalised between the 10th and 95th percentile of the whole song
   const e = new Float32Array(F); for (let f = 0; f < F; f++) e[f] = eAll[f] * .6 + eLow[f] * .8;
   const hfps = 10, H = Math.floor(F / (fps / hfps)), es = new Float32Array(H), W = Math.round(fps);
@@ -112,7 +112,12 @@ export function scanTrack(buf) {
   const ce = new Float64Array(F + 1); for (let f = 0; f < F; f++) ce[f + 1] = ce[f] + e[f]; const win = Math.round(fps);
   const step = f => (ce[Math.min(F, f + win)] - ce[f]) / win - (ce[f] - ce[Math.max(0, f - win)]) / win;
   const sharpen = tt => { let bf = Math.round(tt * fps), bv = -1e9; for (let f = Math.max(win, Math.round((tt - 5) * fps)); f <= Math.min(F - win, Math.round((tt + 1) * fps)); f++) { const v = step(f); if (v > bv) { bv = v; bf = f; } } return bf / fps; };
-  for (const [d, j] of cand) { let tt = sharpen(j / hfps); tt = t0 + Math.round((tt - t0) / iv) * iv; if (drops.every(q => Math.abs(q - tt) > 24)) drops.push(tt); }
+  // breakbeat tracks put kicks on and off the beat, so the comb can lock half a beat off (MP3 and FLAC of one song disagreed).
+  // The drops are what people see: pick the half-beat phase that puts the raw drop hits closest to a beat, then snap.
+  const raw = []; for (const [d, j] of cand) { const tt = sharpen(j / hfps); if (raw.every(q => Math.abs(q - tt) > 24)) raw.push(tt); }
+  const err = o => raw.reduce((a, tt) => { const x = (tt - t0 - o) / iv; return a + Math.abs(x - Math.round(x)); }, 0);
+  if (raw.length && err(iv / 2) < err(0) - .1 * raw.length) t0 = (t0 + iv / 2) % iv;
+  for (const tt0 of raw) { const tt = t0 + Math.round((tt0 - t0) / iv) * iv; if (drops.every(q => Math.abs(q - tt) > 24)) drops.push(tt); }
   drops.sort((a, b) => a - b);
   // phrase alignment: the first drop (or the loudest entry) sits on beat 0 mod 16; beats before the start stay non-negative
   const anchor = drops.length ? Math.round((drops[0] - t0) / iv) : 0, shift = ((16 - anchor % 16) % 16) + 16 * Math.ceil(Math.max(0, -anchor) / 16);

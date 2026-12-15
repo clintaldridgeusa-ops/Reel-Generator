@@ -17,7 +17,7 @@ export function HeartMachine3D(gx) {
 
   // the caged heart: beats lub-dub on the kick, the cage turns, on a drop the bars blow outward and settle back
   function heart(T, a) { const m = models.heart, acc = ACC[a.v % 5]; paper(T, acc); if (!m) return;
-    const { P, hy, now, S, phase } = a, asp = T.w / T.h, dr = S.drop < 900 ? S.drop : 99, blow = dr < 3 ? Math.sin(Math.min(1, dr / 3) * Math.PI) * (1 - dr / 3 * .3) : 0;
+    const { P, hy, now, S, phase } = a, asp = T.w / T.h, dr = S.drop < 900 ? S.drop : 99, blow = dr < .15 ? dr / .15 : dr < 4 ? Math.exp(-(dr - .15) * 2.4) : 0;   /* burst on the hit, settled in ~1.5 s */
     const bt = 1 + beat2(phase) * (.06 + .1 * hy), orb = now * .18;
     const C = cam([Math.sin(orb) * 4.9, 1.6 + Math.sin(now * .3) * .3, Math.cos(orb) * 4.9], [0, 1.3, 0], asp, .62);
     const pose = { hm_beat: { s: [bt, bt * (1 - (bt - 1) * .3), bt] }, hm_cage: { r: [0, now * .25, 0] } };

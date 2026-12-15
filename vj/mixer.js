@@ -146,7 +146,7 @@ export function createMixer(E, set, opt = {}) {
       const dropped = S.drop < lastDrop - .5; lastDrop = S.drop; if (S.drop > 900) hadDrop = false;   // a looping track starts its arc again
       if (dropped && set.dropFavs && rnd() < .6) vj.forceNext = pick(set.dropFavs.filter(k => !gpu.clips[k] || gpu.ok(k)).concat([null]));   // some clips are built for the drop
       const onFav = dropped && (set.dropStay || set.dropFavs || []).find(k => k === vj.nxt || k === vj.cur);   // a drop clip already up: the drop lands on it, no cut away
-      if (onFav) { vj.forceNext = null; hadDrop = true; vj.lastCut = S.beat; vj.sect = "peak"; vj.cur = onFav; if (vj.nxt === onFav) vj.cv = vj.nv; vj.nxt = null; vj.over = null; vj.kal = 0; vj.fb = .5; vj.at = nextAt(S.beat, 16); flashAt = t; }
+      if (onFav) { vj.forceNext = null; hadDrop = true; vj.lastCut = S.beat; vj.sect = "peak"; vj.cur = onFav; if (vj.nxt === onFav) vj.cv = vj.nv; vj.nxt = null; vj.over = null; vj.kal = 0; vj.fb = .5; vj.at = nextAt(S.beat, 8); flashAt = t; }
       else if (dropped) { hadDrop = true; vj.lastCut = S.beat; vj.sect = "peak"; go(t, S, true, pick(["punch", "glitch", "zoom", "iris"]), .2 + rnd() * .25); vj.fb = .7; vj.at = nextAt(S.beat, 16); flashAt = t; }
       if (vj.over && S.beat >= vj.overTo) vj.over = null;
       const dropSoon = (S.nextDrop ?? 999) * (S.bpm || 120) / 60 < 8;   // the drop gets the cut: don't spend one just before it
@@ -155,7 +155,13 @@ export function createMixer(E, set, opt = {}) {
       const squeeze = dropSoon && held >= 24 && toDrop >= 4 && !vj.nxt;
       vj.saveFavs = dropSoon;   // drop clips are saved for the hit itself
       if (dropSoon && vj.at <= S.beat && !squeeze) vj.at = S.beat + 1;
-      if (squeeze) { go(t, S, false, null, Math.min(1.2, (toDrop - 2) * 60 / (S.bpm || 120))); vj.lastCut = S.beat; vj.at = S.beat + 16; }
+      // drop-built clips (set.preDrop, e.g. doors that open on the hit) get cut in a few bars before half the drops
+      const dKey = Math.round(t + (S.nextDrop ?? 999));
+      if (set.preDrop && dropSoon && toDrop >= 3 && !vj.nxt && vj.pdKey !== dKey) { vj.pdKey = dKey; const pd = set.preDrop.filter(k => k !== vj.cur && (!gpu.clips[k] || gpu.ok(k)));
+        const useIt = pd.length && !vj.pdLast && rnd() < .6; vj.pdLast = useIt;   // never the same trick two drops running
+        if (useIt) { vj.forceNext = pick(pd); vj.saveFavs = false; go(t, S, false, "fade", Math.min(1, (toDrop - 2) * 60 / (S.bpm || 120))); vj.lastCut = S.beat; vj.at = S.beat + 16; } }
+      if (vj.nxt && set.preDrop && set.preDrop.includes(vj.nxt) && dropSoon) {}
+      else if (squeeze) { go(t, S, false, null, Math.min(1.2, (toDrop - 2) * 60 / (S.bpm || 120))); vj.lastCut = S.beat; vj.at = S.beat + 16; }
       else if (S.beat >= vj.at && !vj.nxt && !dropSoon) { vj.lastCut = S.beat; go(t, S, vj.sect === "peak" && rnd() < .5); vj.at = nextAt(S.beat, pick(X.gaps)); vj.fxAt = nextAt(S.beat, 16); }
       else if (S.beat >= vj.fxAt) { if (rnd() < .5 || held >= 24) fxRoll(X, vj.cur); vj.fxAt = nextAt(S.beat, held >= 24 ? 8 : 16); }
       if (vj.over) { const a = lumOf(vj.cur, vj.cv), o = lumOf(vj.over, vj.ov); if (a > .55 && o > .55) vj.over = null; }   // two pale layers stacked = mush
@@ -177,7 +183,7 @@ export function createMixer(E, set, opt = {}) {
       if (set.hit) { const dropE = S.drop < 900 ? Math.max(0, 1 - S.drop / .6) : 0, sh = (S.bass * S.bass * (.3 + hy) * .012 * P + dropE * .02) * fxS;
         shake = [(rnd() - .5) * sh, (rnd() - .5) * sh * .6]; zoomX = (.05 * P * hy + .08 * dropE) * fxS;
         invX = vj.sect === "peak" && S.beat % 8 === 0 && S.phase < .07 && !(lumOf(vj.cur, vj.cv) > .55) ? 1 : 0;
-        if (toDrop > 0 && toDrop < 2) hitDim = .88 * Math.min(1, (2 - toDrop) * 1.5);
+        if (toDrop > 0 && toDrop < 2) hitDim = .97 * Math.min(1, (2 - toDrop) * 5);
         else if (hy < .5) hitDim = Math.min(vj.sect === "intro" ? .3 : .62, (.5 - hy) * 1.6); }
       gx.pass(pF, out, { ...c, tSrc: pp.read.tex, uFx: fxS, uZoom: .03 * P * fxS * hy + zoomX, uShake: shake, uInv: invX, uSplit: (.0015 + .006 * P * hy) * fxS, uGhost: P > .7 && hy > .5 ? P * fxS : 0,
         uGlitch: hard ? hy * fxS : 0, uGSeed: gseed, uHue: vj.hue * fxS * (.5 + .5 * Math.sin(t * .4)), uStrobe: (P > .9 && hy > .78 && S.beat % 2 === 0 && vj.sect === "peak" && !(lumOf(vj.cur, vj.cv) > .6)) ? .12 * fxS : 0,

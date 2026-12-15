@@ -17,7 +17,7 @@ export default {
       bind(ctx, v, S) { old.bind(ctx, v, S); hard.bind(ctx, v, S); },
       gpu: g3, hot: [...hard.hot, "hmHeart", "hmOcto", ...D3], accents: ["#ffd21e", "#e81c1c", "#ff5a1a", "#ece4d2"], blends: ["screen", "difference", "lighten"],
       weight: k => HARD.includes(k) ? 3 : D3.includes(k) ? 2 : wt[k] ?? 1, hit: true,
-      noMirror: ["hmCollage", "hmStack", "hmVinyl", "hmDoors", "hmSkull", "hmLaser", ...D3], noInv: [...HARD], minBeat: {}, busy: ["hmCollage", "hmMyco", "hmMandala", "hmSplat"],
-      dropFavs: ["hmDoors", "hmSkull", "hmLaser", "hmMaw", "hmHeart3d"], dropStay: ["hmDoors"] };   // only the doors hold through a drop (they open on it)
+      noMirror: ["hmCollage", "hmStack", "hmVinyl", "hmDoors", "hmSkull", "hmLaser", "hmMaw", "hmSplat", ...D3], noInv: [...HARD], minBeat: {}, busy: ["hmCollage", "hmMyco", "hmMandala", "hmSplat"],
+      dropFavs: ["hmDoors", "hmSkull", "hmLaser", "hmMaw", "hmHeart3d"], dropStay: ["hmDoors"], preDrop: ["hmDoors"] };   // only the doors hold through a drop (they open on it)
     return createMixer(E, set, { res: 2, force: () => window.GT_SCENE }); },
 };
