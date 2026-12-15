@@ -18,13 +18,14 @@ export function VideoClips(gx, defs, base = new URL("../", import.meta.url).href
     const el = document.createElement("video"); el.src = base + d.src; el.muted = true; el.playsInline = true; el.loop = d.mode !== "shot"; el.preload = "auto"; el.crossOrigin = "anonymous";
     V[name] = { d, el, tex: gx.texture(null), last: -9, lastDrop: 999, err: false }; el.addEventListener("error", () => { V[name].err = true; console.warn("[REEL] video", d.src, "failed"); });
   }
+  (window.__REEL_VIDEO = window.__REEL_VIDEO || {}); Object.assign(window.__REEL_VIDEO, V);   /* debug handle */
   const tick = setInterval(() => { const now = performance.now() / 1000; for (const v of Object.values(V)) if (!v.el.paused && now - v.last > 1.5) v.el.pause(); }, 500);   // decks not on screen stop decoding
   const clip = name => (T, a) => { const v = V[name], el = v.el, d = v.d, S = a.S, wall = performance.now() / 1000, fresh = wall - v.last > .5; v.last = wall;
     if (el.paused) el.play().catch(() => {});
     if (d.mode === "shot") { const dropped = S.drop < v.lastDrop - .5; v.lastDrop = S.drop; if (fresh || dropped) el.currentTime = 0; el.playbackRate = (S.bpm || d.bpm) / d.bpm; }
     else if (el.duration > 0) { const spb = 60 / d.bpm, len = d.beats * spb, want = ((S.beat + (S.phase || 0)) % d.beats) * spb;   // where the loop should be on this beat
       let drift = want - el.currentTime; if (drift > len / 2) drift -= len; if (drift < -len / 2) drift += len;
-      if (Math.abs(drift) > .25) el.currentTime = (want + len) % len; else el.playbackRate = Math.max(.5, Math.min(2, (S.bpm || d.bpm) / d.bpm * (1 + drift * .8))); }
+      if (Math.abs(drift) > .25) { if (!el.seeking) el.currentTime = (want + len) % len; } else el.playbackRate = Math.max(.5, Math.min(2, (S.bpm || d.bpm) / d.bpm * (1 + drift * .8))); }
     if (el.readyState >= 2) gx.upload(v.tex, el);
     gx.pass(p, T, { tV: v.tex, uVRes: [el.videoWidth || 16, el.videoHeight || 9], uP: a.P, uHy: a.hy, uHi: (S.high || 0) * a.hy, uZoom: .025 * a.P * a.hy + (d.zoom || 0), uGlow: (d.glow ?? .6) * a.P * (.3 + a.hy) }); };
   const clips = Object.fromEntries(Object.keys(V).map(n => [n, clip(n)]));
