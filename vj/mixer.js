@@ -7,7 +7,7 @@ import { build } from "../glsl/chunks.js";
 import { Fluid } from "../sim/fluid.js";
 import { ReactionDiffusion } from "../sim/rd.js";
 
-export const TRANS = ["fade", "dissolve", "iris", "melt", "punch", "slices", "diff", "wipe", "mosaic", "luma", "ripple", "glitch", "zoom", "blinds", "doors", "ink", "flow", "chrome", "burn", "wash", "rot", "shatter"];   // wash/rot are engine-driven (fluid / reaction-diffusion mask), only via set.transAdd
+export const TRANS = ["fade", "dissolve", "iris", "melt", "punch", "slices", "diff", "wipe", "mosaic", "luma", "ripple", "glitch", "zoom", "blinds", "doors", "ink", "flow", "chrome", "burn", "wash", "rot", "shatter", "echo", "swarm"];   // wash/rot are engine-driven (fluid / reaction-diffusion mask), only via set.transAdd
 export const BLENDS = ["screen", "multiply", "difference", "add", "overlay", "exclusion", "lighten"];
 
 const SECT = {
@@ -75,6 +75,9 @@ vec3 trans(vec2 uv){
       float own=1e9; for(int jj=-1;jj<=1;jj++) for(int ii=-1;ii<=1;ii++){ vec2 g2=floor(src)+vec2(ii,jj), c2=g2+.5+.4*(vec2(h21(g2+uSeed),h21(g2*1.7+uSeed))-.5); own=min(own,length(src-c2)); }
       float dj=length(src-cj); if(dj<=own+1e-4 && s>.002 && dj<bd){ bd=dj; vec2 su=src/vec2(asp,1.)/4.5; col=A(su)*(1.-.35*t); sh=t; } }
     return col; }
+  if(uKind==22){ float s=sin(E*PI); vec2 q=(uv-.5)*(1.-.045*s); q=rot(.035*s)*q; vec3 pv=texture(tPrev,q+.5).rgb*.93;   // echo: the feedback engine; the old clip leaves a trail of copies that shrink back into the new one
+    vec3 c=mix(A(uv),B(uv),smoothstep(.25,.85,E)); return max(c,pv*s); }
+  if(uKind==23){ return mix(A(uv),B(uv),E)*(1.-.88*sin(E*PI)); }                                                   // swarm: the frame goes dark; the particles (drawn after) carry the picture across
   vec3 c=vec3(0.); float z=sin(E*PI)*.25;                                                         // zoom blur through the cut
   for(int i=0;i<10;i++){ vec2 u=(uv-.5)*(1.-z*float(i)/10.)+.5; c+=E<.5?A(u):B(u); } return c/10.;
 }
@@ -114,6 +117,18 @@ void main(){ vec2 uv=(vUv-.5)*(1.-uZoom); uv.x*=uRes.x/uRes.y; uv=rot(uRot)*uv; 
   c*=1.-uDim;
   o=vec4(max(c,0.),0.); }`, ["hash"]);
 
+// swarm: one particle per cell of the frame; each lifts its pixel off the old clip, flies a swirling path and lands as the new clip's pixel
+const SWARM_VS = `#version 300 es
+uniform sampler2D tA, tB; uniform float uK, uSeed; uniform vec2 uGrid, uRes; out vec3 vC; out float vA;
+float h(float n){ return fract(sin(n*12.9898+uSeed)*43758.5453); }
+void main(){ int id=gl_VertexID; float gx=float(id%int(uGrid.x)), gy=float(id/int(uGrid.x)); vec2 home=(vec2(gx,gy)+.5)/uGrid;
+  float r=h(float(id)), r2=h(float(id)+.37), E=clamp(uK*1.15-r*.15,0.,1.), s=sin(E*3.14159);
+  float a=r2*6.2832+E*(3.+r*4.)*(r<.5?-1.:1.); vec2 off=vec2(cos(a),sin(a))*(.12+.3*r)*pow(s,1.2)+vec2((home.x-.5)*.25,.1-.25*r2)*s;
+  vec2 p=home+off; vC=E<.5?texture(tA,home).rgb:texture(tB,home).rgb; vA=smoothstep(0.,.08,s)+step(.92,E)*0.;
+  gl_Position=vec4(p*2.-1.,0.,1.); gl_PointSize=max(1.5,uRes.y/uGrid.y*(1.+.8*s)); }`;
+const SWARM_FS = `#version 300 es
+precision highp float; in vec3 vC; in float vA; out vec4 o; void main(){ vec2 q=gl_PointCoord-.5; float m=smoothstep(.5,.3,length(q)); o=vec4(vC*(1.+.4*vA),m*vA); }`;
+
 const rngOf = s => () => (s = (s * 1664525 + 1013904223) >>> 0) / 4294967296;
 
 export function createMixer(E, set, opt = {}) {
@@ -123,7 +138,8 @@ export function createMixer(E, set, opt = {}) {
   const ENG = (set.transAdd || []).concat(set.transOnly || []), eng = {};   /* a forced engine kind with no sim falls back to flow (engOk) */
   if (ENG.includes("wash")) eng.wash = new Fluid(gx, 64, 29, 320, 144);
   if (ENG.includes("rot")) eng.rot = new ReactionDiffusion(gx, 256, 116, { fk: "vec2 fk(vec2 uv){ return vec2(.0545,.062); }", seed: "uniform vec4 uSd[6]; float seedB(vec2 uv){ float s=0.; for(int i=0;i<6;i++){ vec2 d=(uv-uSd[i].xy)*vec2(2.2,1.); s=max(s,step(length(d),uSd[i].z)); } return s; }" });
-  const engProgs = [...(eng.wash ? eng.wash.progs : []), ...(eng.rot ? eng.rot.progs : [])], engOk = k => !["wash", "rot"].includes(k) ? true : !!eng[k] && (k === "wash" ? eng.wash.progs : eng.rot.progs).every(p => p.done && p.ok);
+  const pSw = ENG.includes("swarm") ? gx.program(SWARM_FS, "vjSwarm", SWARM_VS) : null;
+  const engProgs = [...(pSw ? [pSw] : []), ...(eng.wash ? eng.wash.progs : []), ...(eng.rot ? eng.rot.progs : [])], engOk = k => k === "swarm" ? !!(pSw && pSw.done && pSw.ok) : !["wash", "rot"].includes(k) ? true : !!eng[k] && (k === "wash" ? eng.wash.progs : eng.rot.progs).every(p => p.done && p.ok);
   let engT0 = -1, engSd = null, black = null;
   function engine(t, S) {   // steps the sim behind the running transition and returns its texture for tM
     const k = vj.kind, c = { uRes: [64, 29], uTime: t, uFrame: 0 }; if (!eng[k]) return black;
@@ -227,6 +243,8 @@ export function createMixer(E, set, opt = {}) {
       if (vj.over) draw("C", vj.over, vj.ov, P, hy, now, b, S);
       gx.pass(pM, pp.write, { ...c, uRes: [MW, MH], tA: tx.A, tB: vj.nxt ? tx.B : tx.A, tC: tx.C, tPrev: pp.read.tex, tM: vj.nxt && eng[vj.kind] ? engine(t, S) : (black || (black = gx.target(4, 4))), uK: vj.nxt ? k : 0, uKind: TRANS.indexOf(vj.kind), uSeed: vj.seed,
         uOvA: vj.over ? .45 + .35 * Math.sin(now * .6) : 0, uBlend: vj.om, uFb: vj.fb * (.4 + .6 * hy) * (clean.includes(vj.cur) ? .25 : 1), uFz: vj.fz, uFr: vj.fr, uKal: vj.kal, uAcc: vj.acc });
+      if (vj.nxt && vj.kind === "swarm" && pSw && k < 1) { const gl = gx.gl, GW = 192, GH = Math.round(192 * MH / MW); gx.bind(pp.write); gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+        pSw.use({ tA: tx.A, tB: tx.B, uK: k, uSeed: vj.seed, uGrid: [GW, GH], uRes: [MW, MH] }); gl.bindVertexArray(gx.vao); gl.drawArrays(gl.POINTS, 0, GW * GH); gl.disable(gl.BLEND); }
       pp.swap(); if (vj.nxt && k >= 1) { vj.cur = vj.nxt; vj.cv = vj.nv; vj.nxt = null; }
       const hard = P > .85 && hy > .6, gseed = Math.floor(t * 30);
       const clA = clean.includes(vj.cur) ? 1 : 0, clB = vj.nxt ? (clean.includes(vj.nxt) ? 1 : 0) : clA, cl = clA + (clB - clA) * (vj.nxt ? k : 0), dirty = 1 - cl;   // HD clips skip the screen-wall FX

@@ -9,6 +9,7 @@
 import { build } from "../glsl/chunks.js";
 import { M4 } from "../core/mesh.js";
 import { STUDIO } from "./heartmachine-chrome.js";
+import { Fluid } from "../sim/fluid.js";
 
 const SEG_U = 24, SEG_V = 20;   // tube mesh: u along the spine, v around it
 const VS = `#version 300 es
@@ -53,6 +54,9 @@ void main(){ vec2 p=vUv-.5; vec3 col;
     col=vec3(.02,.075,.11)+vec3(.06,.16,.21)*line*.6+vec3(.1,.25,.32)*maj*.7; col*=1.-.45*dot(p,p)*2.; o=vec4(col*uW,1.); return; }
   col=vec3(.002)+RED*.012*uGlow*exp(-dot(p*vec2(1.,2.2),p*vec2(1.,2.2))*4.); col=aces(col*1.15)*(1.-.35*dot(p,p)*2.); o=vec4(pow(col,vec3(1./2.2))*uW,1.); }`, ["hash", "noise", "sdf", "light"]);
 
+// steam: a stable-fluids layer over the chrome maze; joints vent on snares and hats, the drop blows every joint at once
+const STEAM = build(`uniform sampler2D tDye; uniform float uGlow; void main(){ float d=texture(tDye,vUv).r; d=d/(1.+d);
+  vec3 c=mix(vec3(.9,.92,.95),vec3(1.,.25,.15),.35+.25*smoothstep(.6,0.,vUv.y))*d*(.8+.3*uGlow); o=vec4(c,1.); }`, []);
 const AVG = build(`uniform sampler2D tA, tB; void main(){ o=vec4((texture(tA,vUv).rgb+texture(tB,vUv).rgb),1.); }`, []);
 
 // ---- maze growth (pure JS, deterministic per seed) ----
@@ -85,7 +89,8 @@ function Maze(seed) {
 }
 
 export function HeartMachinePipes(gx) {
-  const gl = gx.gl, pM = gx.program(FS, "hmPipesMesh", VS), pBg = gx.program(BG, "hmPipesBg"), pAvg = gx.program(AVG, "hmPipesAvg");
+  const gl = gx.gl, pM = gx.program(FS, "hmPipesMesh", VS), pBg = gx.program(BG, "hmPipesBg"), pAvg = gx.program(AVG, "hmPipesAvg"), pSteam = gx.program(STEAM, "hmPipesSteam");
+  const F = new Fluid(gx, 96, 44, 640, 288); let stLS = 0, stLH = 0, stLD = 99;
   // swept-tube mesh (u, v) shared by every instance
   const uv = [], idx = []; for (let i = -1; i <= SEG_U + 1; i++) for (let j = 0; j <= SEG_V; j++) uv.push(i < 0 ? -.01 : i > SEG_U ? 1.01 : i / SEG_U, j / SEG_V);   /* outer rows close the ends */
   for (let i = 0; i < SEG_U + 2; i++) for (let j = 0; j < SEG_V; j++) { const a = i * (SEG_V + 1) + j, b = a + SEG_V + 1; idx.push(a, b, a + 1, a + 1, b, b + 1); }
@@ -130,10 +135,23 @@ export function HeartMachinePipes(gx) {
     const x = Math.cos(spin) * R, z = Math.sin(spin) * R, y = Math.sin(tilt) * R * .8 + Math.cos(pre) * .6, d = (S.drop < 900 ? Math.exp(-S.drop * 4) : 0) * .06;
     return [[x + (Math.random() - .5) * d, y + (Math.random() - .5) * d, z], [Math.sin(pre) * .3, 0, Math.cos(pre) * .3]]; }
   function render(T, a, name, print) { if (!ok()) return gx.clear(T, [0, 0, 0, 1]); const m = grow(name, a), R = 11.5 - a.hy * 1.5 - (a.S.note || 0) * .8, [eye, at] = cam(a, R);
-    if ((a.aa || 1) < 2) return scene(T, m, a, eye, at, 1, [0, 0], print);
-    const A = T2(T, 0), B = T2(T, 1); scene(A, m, a, eye, at, .5, [.25, -.25], print); scene(B, m, a, eye, at, .5, [-.25, .25], print); gx.pass(pAvg, T, { tA: A.tex, tB: B.tex }); }
+    if ((a.aa || 1) < 2) scene(T, m, a, eye, at, 1, [0, 0], print);
+    else { const A = T2(T, 0), B = T2(T, 1); scene(A, m, a, eye, at, .5, [.25, -.25], print); scene(B, m, a, eye, at, .5, [-.25, .25], print); gx.pass(pAvg, T, { tA: A.tex, tB: B.tex }); }
+    if (!print) steam(T, m, a, eye, at); }
+  function steam(T, m, a, eye, at) {   // joints (elbows + collars) project to the screen; the newest ones vent
+    const S = a.S, c = { uRes: [96, 44], uTime: a.now, uFrame: 0 }, VP = M4.mul(M4.persp(.62, T.w / T.h, .1, 80), M4.look(eye, at));
+    const J = []; for (let i = m.M.inst.length - 1; i >= 0 && J.length < 10; i--) { const q = m.M.inst[i]; if (q.c[3] === 1 || q.d[0] === 3) J.push(q.a); }
+    const scr = p => { const x = VP[0] * p[0] + VP[4] * p[1] + VP[8] * p[2] + VP[12], y = VP[1] * p[0] + VP[5] * p[1] + VP[9] * p[2] + VP[13], w = VP[3] * p[0] + VP[7] * p[1] + VP[11] * p[2] + VP[15]; return w > .1 ? [x / w * .5 + .5, y / w * .5 + .5] : null; };
+    const vent = (p, k) => { const u = scr(p); if (!u || u[0] < -.1 || u[0] > 1.1 || u[1] < -.1 || u[1] > 1.1) return; const an = Math.PI / 2 + (Math.random() - .5) * 1.2; F.splat(c, u[0], u[1], Math.cos(an) * 420 * k, Math.sin(an) * 700 * k, [1.1 * k, 1.1 * k, 1.1 * k], .0003 + .0007 * k); };
+    const hit = S.drop < stLD - .5; stLD = S.drop;
+    if (hit) J.forEach(p => vent(p, 2.2));
+    if (S.snare && !stLS && J.length) vent(J[Math.random() * J.length | 0], 1.4); stLS = S.snare ? 1 : 0;
+    if (S.hat && !stLH && J.length) vent(J[Math.random() * Math.min(4, J.length) | 0], .5); stLH = S.hat ? 1 : 0;
+    if (J.length && Math.random() < .25 + .3 * (S.note || 0)) vent(J[0], .35 + .6 * (S.note || 0));   // the newest joint always hisses a little; the blah makes it roar
+    F.step(c, 1 / 60, { curl: 5, iters: 12, velDiss: 1.2, dyeDiss: 1.7 });   /* jets that puff and fade, not a marbled fog (hmInk owns that look) */
+    gx.pass(pSteam, T, { tDye: F.dye.read, uGlow: Math.min(2, .7 + a.P * a.hy) }, "add"); }
 
   const clips = { hmPipes: (T, a) => render(T, a, "hmPipes", 0), hmPipesPrint: (T, a) => render(T, a, "hmPipesPrint", 1) };
-  function ok() { return pM.done && pM.ok && pBg.done && pBg.ok && pAvg.done && pAvg.ok; }
-  return { progs: [pM, pBg, pAvg], ok, clips };
+  function ok() { return [pM, pBg, pAvg, pSteam, ...F.progs].every(p => p.done && p.ok); }
+  return { progs: [pM, pBg, pAvg, pSteam, ...F.progs], ok, clips };
 }
