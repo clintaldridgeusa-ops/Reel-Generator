@@ -17,10 +17,10 @@ const FILM = { hmFilmDive: { src: "assets/video/hm_dive.mp4", beats: 16, bpm: 14
 const FN = Object.keys(FILM);
 const CHROME = [...FN, "hmChrome", "hmInk", "hmChipX", "hmBone", "hmPipes", "hmPipesPrint"];
 // retired 12/15 (Clint: low-def next to the film versions): live hero glass box + billet speaker. Film clips hmFilmHeart2 / hmFilmSpk replace them.
-const RETIRED = ["hmHeart3d", "hmBox", "hmBillet", "hmArteries", "hmSigilChip"];   /* arteries: replaced by the growing pipe maze */
+const RETIRED = ["hmRig3d", "hmChrome", "hmHeart3d", "hmBox", "hmBillet", "hmArteries", "hmSigilChip"];   /* arteries: replaced by the growing pipe maze */
 // cut Dec 2026 (flat, repetitive) or replaced by a chrome version: star, hex plates, triangles, collage, flat chip, flat mycelium, flat rig
 const CUT = ["hmHeart", "hmStar", "hmHex", "hmKnot", "hmCollage", "hmChip", "hmMyco", "hmStack"];
-const HARD = ["hmLaser", "hmSkull", "hmMandala", "hmMaw", "hmSplat", "hmDoors", "hmVinyl", "hmEngrave"], D3 = ["hmRig3d", "hmOcto3d"];
+const HARD = ["hmLaser", "hmSkull", "hmMandala", "hmMaw", "hmSplat", "hmDoors", "hmVinyl", "hmEngrave"], D3 = ["hmOcto3d"];
 export default {
   id: "heartmachine", n: "A5", title: "HEART MACHINE", track: "Heart Machine", energy: .8, phrase: 64, aspect: 480 / 216, scale: 1,
   concept: "Black and bone with one violent accent (blood red, acid yellow, rust), everything printed and beaten up: halftone skulls, woodcut thorns, ink splatter, embossed doors that part on the drop, a laser robot, the caged heart. The bass shakes it, the breaks go black.",
@@ -33,7 +33,7 @@ export default {
     const wt = { hmStar: .3, hmCollage: .4, hmSigil: .5, hmHex: .5, hmKnot: .6, hmMyco: .6 };
     const set = { W: old.W, H: old.H, scenes: { ...old.scenes, ...hard.scenes }, first: "hmDoors",
       bind(ctx, v, S) { old.bind(ctx, v, S); hard.bind(ctx, v, S); },
-      gpu, hot: ["hmWet", ...hard.hot, ...CHROME, "hmOcto", ...D3], transAdd: ["flow", "flow", "chrome", "burn", "wash", "wash", "rot", "shatter", "echo", "swarm", "swarm"], recentN: 7, ecg: ["hmFilmChrome", "hmFilmHeart2", "hmChrome"], maxPlays: { hmPipesPrint: 1 }, gaps: { intro: [32, 32], build: [32, 16, 32], peak: [16, 32, 16, 32], breakdown: [32, 64] },   /* Clint 12/15: fewer switches, let each clip run */ accents: ["#ffd21e", "#e81c1c", "#ff5a1a", "#ece4d2"], blends: ["screen", "difference", "lighten"],
+      gpu, hot: ["hmWet", ...hard.hot, ...CHROME, "hmOcto", ...D3], transAdd: ["flow", "flow", "chrome", "burn", "wash", "wash", "rot", "shatter", "echo", "swarm", "swarm"], recentN: 7, ecg: ["hmFilmChrome", "hmFilmHeart2", "hmFilmDive", "hmDoors"]   /* Clint 12/15: the monitor sits behind every heart */, maxPlays: { hmPipesPrint: 1 }, gaps: { intro: [32, 32], build: [32, 16, 32], peak: [16, 32, 16, 32], breakdown: [32, 64] },   /* Clint 12/15: fewer switches, let each clip run */ accents: ["#ffd21e", "#e81c1c", "#ff5a1a", "#ece4d2"], blends: ["screen", "difference", "lighten"],
       weight: k => k === "hmFilmSpkDrop" ? .6 : k === "hmFilmSpk" ? 4 : k === "hmFilmDive" ? 1.2 : k === "hmFilmHeart2" ? 7 : k === "hmPipes" ? 5 : k === "hmChipX" ? 5 : k === "hmPipesPrint" ? 3.5 : k === "hmWet" ? 4 : k === "hmOcto3d" ? 5 : k === "hmLaser" ? 5 : k === "hmSplat" ? 1 : FN.includes(k) ? 5 : CHROME.includes(k) ? 3.5 : HARD.includes(k) ? 2.6 : D3.includes(k) ? 1.6 : wt[k] ?? .8, hit: true,
       noMirror: ["hmWet", "hmEngrave", "hmCollage", "hmStack", "hmVinyl", "hmDoors", "hmSkull", "hmLaser", "hmMaw", "hmSplat", ...D3, ...CHROME], noInv: ["hmWet", ...HARD, ...CHROME], minBeat: {}, busy: [...CHROME, "hmCollage", "hmMyco", "hmMandala", "hmSplat"],
       dropFavs: ["hmFilmDive", "hmFilmDive", "hmFilmSpkDrop", "hmFilmSpkDrop", "hmFilmHeart2", "hmDoors", "hmChipX", "hmInk", "hmWet", "hmSkull", "hmLaser", "hmMaw", "hmBone"], dropStay: ["hmDoors", "hmFilmDive"], follow: { hmFilmDive: { next: "hmPipes", after: 15.5, trans: "fade", dur: .3 }, hmBone: { next: "hmFilmHeart2", after: 26, trans: "zoom", dur: .5 } }, preDrop: ["hmDoors"], clean: CHROME };   // only the doors hold through a drop (they open on it)

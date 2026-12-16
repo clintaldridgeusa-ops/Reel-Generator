@@ -90,6 +90,16 @@ export function HeartMachineHard() {
       for (let k = -5; k <= 5; k++) { const x = W / 2 + k * tw2; g.fillRect(x - tw2 * .36, tY, tw2 * .72, 6.5 * .92 * cell * sc * .9); g.fillRect(x * .98 + W / 2 * .02 - tw2 * .33, tY + 7 * .92 * cell * sc + jw, tw2 * .66, 5.5 * .92 * cell * sc * .9); } }
     g.fillStyle = "rgba(0,0,0,.85)"; g.fillRect(0, oy + 24 * cell * sc, W, 12 * cell * sc * (1 - .25 * kick));   // the band runs edge to edge
     g.strokeStyle = A; g.lineWidth = 1; g.beginPath(); g.moveTo(0, oy + 24 * cell * sc); g.lineTo(W, oy + 24 * cell * sc); g.stroke();
+    { /* mean eyes in the visor (Clint 12/15): each one is the board's triangle-and-eye sigil, brow edge slanted down to the nose; pupils narrow on the kick, flare on the drop */
+      const u = cell * sc, ey = oy + 30 * u, glow = .55 + .45 * kick + ex;
+      for (const sd of [-1, 1]) { const cx = W / 2 + sd * 23 * u;
+        g.save(); g.translate(cx, ey); g.scale(sd, 1);   // drawn for the right eye, mirrored for the left
+        const tri = () => { g.beginPath(); g.moveTo(-15 * u, -2.2 * u); g.lineTo(13 * u, -6.5 * u); g.lineTo(2 * u, 5.8 * u); g.closePath(); };
+        g.shadowColor = A; g.shadowBlur = 18 * glow; g.fillStyle = A; tri(); g.fill(); g.shadowBlur = 0;
+        g.strokeStyle = BONE; g.lineWidth = 1.2 + ex * 2; tri(); g.stroke();
+        g.fillStyle = BLK; g.beginPath(); g.ellipse(-.5 * u, -1.3 * u, 4.6 * u, 3 * u, -.15, 0, 7); g.fill();   // the eye inside the triangle
+        g.fillStyle = ex > .2 ? BONE : A; const pw = Math.max(.35, 1.4 - kick * .9 - b * .3) * u; g.beginPath(); g.ellipse(-.5 * u, -1.3 * u, pw, 2.6 * u, 0, 0, 7); g.fill();   // slit pupil
+        g.restore(); } }
     grit(120, .12); scratches(.06); }
 
   /* ---------- 3. WOODCUT MANDALA: thorn rings, tendrils and little skulls round a hex, a triangle and an eye that dilates on the bass ---------- */

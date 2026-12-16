@@ -45,9 +45,10 @@ export function HeartMachine3D(gx) {
     const prec = bt / 16 * Math.PI * 2, tilt = .3 + .12 * note + .05 * (S.bass || 0) * Math.sin(now * 5) + .06 * Math.sin(bt / 2 * Math.PI) * hy, spin = now * .9 + bt * .05;
     const body = mul(Tm([0, cy + bob, 0]), R(0, prec, 0), R(tilt * (1 - dropE * .7), 0, 0), R(0, spin - prec, 0), Tm([0, -cy, 0]));
     const tPrec = -prec * 1.27 + 1.1, tTilt = .42 + .1 * Math.sin(now * .37), tSpin = now * .45 + P * .05;
-    const triO = mul(Tm([0, cy, 0]), R(0, tPrec, 0), R(0, 0, tTilt), R(0, tSpin, 0), Tm([0, -cy, 0]));
-    const tri = dropE > .02 ? body.map((v, i) => v * dropE + triO[i] * (1 - dropE)) : triO;   // on the drop the triangle swings into line with the body
-    const C = cam([Math.sin(now * .2) * 1.1, 1.5, 5.6 - hy * .6], [0, 1.0, 0], asp, .62), L = { ...look(acc, { uRes2: T.h / 432 }), ...C };
+    const hc = [body[4] * 1.55 + body[12], body[5] * 1.55 + body[13], body[6] * 1.55 + body[14]];   // the head's centre after spin/tilt/bob
+    const triO = mul(Tm(hc), R(0, tPrec, 0), R(0, 0, tTilt), R(0, tSpin, 0), Tm([0, -cy, 0]));       /* orbit centred on the head (not the old pivot .45 lower): the edges' inradius .95 clears the head (max .75), so it never cuts through him */
+    const bodyT = mul(body, Tm([0, 1.55 - cy, 0])), tri = dropE > .02 ? bodyT.map((v, i) => v * dropE + triO[i] * (1 - dropE)) : triO;   // on the drop the triangle swings into line with the body
+    const C = cam([Math.sin(now * .2) * 1.1, 1.7, 6.6 - hy * .6], [0, 1.3, 0], asp, .62), L = { ...look(acc, { uRes2: T.h / 432 }), ...C };
     const pose = { oc_eye: { s: 1 + P * .35 } }, deform = {};
     for (let k = 0; k < 8; k++) { const an = k / 8 * Math.PI * 2 + Math.PI / 8;
       deform["oc_arm" + k] = { uCurl: 1.2 + Math.sin(now * 2.2 - k * .8) * (.8 + hy) + P * .8 + note * 1.2, uCurlDir: [Math.cos(an), 0, -Math.sin(an)] };

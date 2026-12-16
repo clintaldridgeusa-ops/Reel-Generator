@@ -381,14 +381,25 @@ def hm_heartsprite():   # two RGBA stills of the anatomical heart alone (rest, b
     for nm, a, b in (("rest", .25, .6), ("beat", 2.6, 4.5)):
         hm.default_value = a; ve.default_value = b; sc.render.filepath = os.path.join(out, nm); bpy.ops.render.render(write_still=True)
 
-def web_mat():   # mirror chrome all over, red circuit webbing glowing in the cracks everywhere (no half split: Clint 12/15)
-    m = bpy.data.materials.new("h_web"); m.use_nodes = True; b = bsdf(m); setp(b, Base=(.96, .96, .97, 1), Metal=1, Rough=.04, Emis=RED, EmisS=0)
-    N, L = nodes(m); tc = N.new("ShaderNodeTexCoord"); br = N.new("ShaderNodeTexVoronoi"); br.feature = "DISTANCE_TO_EDGE"; br.inputs["Scale"].default_value = 9
-    L.new(tc.outputs["Object"], br.inputs["Vector"]); lr = N.new("ShaderNodeMapRange"); lr.inputs["From Min"].default_value = .016; lr.inputs["From Max"].default_value = .004
-    L.new(br.outputs["Distance"], lr.inputs["Value"]); g = N.new("ShaderNodeMath"); g.operation = "MULTIPLY"; g.inputs[1].default_value = 6; g.name = "TraceGlow"
-    L.new(lr.outputs["Result"], g.inputs[0]); L.new(g.outputs[0], b.inputs["Emission Strength"])
-    rg = N.new("ShaderNodeMath"); rg.operation = "MULTIPLY"; rg.inputs[1].default_value = .9; L.new(lr.outputs["Result"], rg.inputs[0])   # traces are matte red enamel, not mirror
-    L.new(rg.outputs[0], b.inputs["Roughness"]); return m
+def web_mat():   # smoked black chrome, red webbing sunk into it everywhere (no half split: Clint 12/15); a fine second web for detail, red halo bleeding out of the cracks
+    m = bpy.data.materials.new("h_web"); m.use_nodes = True; b = bsdf(m); setp(b, Base=(.42, .4, .4, 1), Metal=1, Rough=.07, Emis=RED, EmisS=0)
+    N, L = nodes(m); tc = N.new("ShaderNodeTexCoord")
+    def web(scale, lo, hi):
+        v = N.new("ShaderNodeTexVoronoi"); v.feature = "DISTANCE_TO_EDGE"; v.inputs["Scale"].default_value = scale; L.new(tc.outputs["Object"], v.inputs["Vector"])
+        r = N.new("ShaderNodeMapRange"); r.inputs["From Min"].default_value = lo; r.inputs["From Max"].default_value = hi; L.new(v.outputs["Distance"], r.inputs["Value"]); return r
+    big, halo, fine = web(8, .018, .005), web(8, .06, .005), web(26, .012, .003)
+    def mth(op, a, bv):
+        n = N.new("ShaderNodeMath"); n.operation = op; L.new(a, n.inputs[0])
+        if isinstance(bv, float): n.inputs[1].default_value = bv
+        else: L.new(bv, n.inputs[1])
+        return n
+    f2 = mth("MULTIPLY", fine.outputs["Result"], .45); cr = mth("MAXIMUM", big.outputs["Result"], f2.outputs[0])   # crack mask: main web + faint fine web
+    hl = mth("MULTIPLY", halo.outputs["Result"], .18); em = mth("ADD", cr.outputs[0], hl.outputs[0])
+    g = mth("MULTIPLY", em.outputs[0], 6.); g.name = "TraceGlow"; L.new(g.outputs[0], b.inputs["Emission Strength"])
+    rg = mth("MULTIPLY", cr.outputs[0], .55); rr = mth("ADD", rg.outputs[0], .07); L.new(rr.outputs[0], b.inputs["Roughness"])   # crack floors are matte enamel
+    inv = N.new("ShaderNodeMath"); inv.operation = "SUBTRACT"; inv.inputs[0].default_value = 1.; L.new(cr.outputs[0], inv.inputs[1])
+    bu = N.new("ShaderNodeBump"); bu.inputs["Strength"].default_value = .8; bu.inputs["Distance"].default_value = .012; L.new(inv.outputs[0], bu.inputs["Height"]); L.new(bu.outputs["Normal"], b.inputs["Normal"])   # traces sink in, rims catch light
+    return m
 def hm_chrome2():   # 8-beat loop: the anatomical heart in mirror chrome with red webbing all over, lub-dub, slow sway on black
     import hero2; hero2.hbox2(); materials(); hb = ob("hv_beat"); keep = set()
     for o in bpy.data.objects:
@@ -399,17 +410,18 @@ def hm_chrome2():   # 8-beat loop: the anatomical heart in mirror chrome with re
         if o.type == "MESH" and o.name not in keep: o.hide_render = True
     wm = web_mat(); h = ob("hv_heart"); h.data.materials.clear(); h.data.materials.append(wm)
     for o in bpy.data.objects:
-        if o.name.startswith("hv_cor"): o.data.materials.clear(); o.data.materials.append(bpy.data.materials["h_chrome"])
+        if o.name.startswith("hv_cor"): o.data.materials.clear(); o.data.materials.append(bpy.data.materials["h_redline"])   # coronaries: glowing red glass lines over the chrome
     studio(); n = frames(8); bloom()
-    bpy.data.materials["pRim"].node_tree.nodes["Emission"].inputs["Strength"].default_value = 3
+    E = lambda nm, v: bpy.data.materials[nm].node_tree.nodes["Emission"].inputs.__getitem__("Strength").__setattr__("default_value", v)
+    E("pRim", 5); E("pTop", 3.2); E("pFront", .5); E("pLeft", 1.4); E("pRight", 1.6); E("pBack", .3)   # thin bright edges, dark between: chrome reads as chrome, not white patches
     bpy.context.view_layer.update(); c = hb.matrix_world.translation
     for nm, loc, e in (("redcore", (c.x, c.y + .9, c.z), 60), ("redbase", (c.x + .9, c.y + .6, c.z - 1.3), 12)):
         L = bpy.data.lights.new(nm, "POINT"); L.energy = e; L.color = (1, .06, .03); L.shadow_soft_size = .3; o = bpy.data.objects.new(nm, L); bpy.context.collection.objects.link(o); o.location = loc
-    cam, tgt = camera((c.x + .4, c.y - 5.6, c.z + .3), (c.x, c.y, c.z + .3), 40); tg = wm.node_tree.nodes["TraceGlow"].inputs[1]
+    cam, tgt = camera((c.x + .4, c.y - 5.6, c.z + .3), (c.x, c.y, c.z + .3), 40); cam.data.dof.aperture_fstop = 3.2; tg = wm.node_tree.nodes["TraceGlow"].inputs[1]
     def f(fr, b):
         k = beat2(b % 1); s = 1 + k * .045; hb.scale = (s, s * .97, s); a = math.tau * (fr - 1) / n
         hb.rotation_euler = (0, 0, math.sin(a) * .45); hb.keyframe_insert("scale", frame=fr); hb.keyframe_insert("rotation_euler", frame=fr)
-        tg.default_value = 1.5 + k * 16; tg.keyframe_insert("default_value", frame=fr)
+        tg.default_value = 1.4 + k * 6; tg.keyframe_insert("default_value", frame=fr)
     key_beats(n, f); render("hm_chrome2", n)
 
 SHOTS = dict(hm_chrome2=hm_chrome2, hm_heartsprite=hm_heartsprite, hm_spk=hm_spk, hm_spk_drop=hm_spk_drop, hm_dive=hm_dive, hm_heart2=hm_heart2, hm_heart=hm_heart, hm_chrome=hm_chrome, hm_billet=hm_billet_loop, hm_billet_drop=hm_billet_drop)
