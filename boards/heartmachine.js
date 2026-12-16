@@ -12,7 +12,7 @@ import { HeartMachineChip } from "../vj/heartmachine-chip.js";
 import { HeartMachineWet } from "../vj/heartmachine-wet.js";
 
 // film clips: Cycles renders of the hero models (tools/blender/render_loops.py), beat-locked on the decks
-const FILM = { hmFilmDive: { src: "assets/video/hm_dive.mp4", beats: 16, bpm: 140, mode: "shot" }, hmFilmHeart2: { src: "assets/video/hm_heart2.mp4", beats: 8, bpm: 140 }, hmFilmChrome: { src: "assets/video/hm_chrome.mp4", beats: 8, bpm: 140 },
+const FILM = { hmFilmDive: { src: "assets/video/hm_dive.mp4", beats: 16, bpm: 140, mode: "shot" }, hmFilmHeart2: { src: "assets/video/hm_heart2.mp4", beats: 8, bpm: 140 }, hmFilmChrome: { src: "assets/video/hm_chrome2.mp4", beats: 8, bpm: 140 },
   hmFilmSpk: { src: "assets/video/hm_spk.mp4", beats: 8, bpm: 140 }, hmFilmSpkDrop: { src: "assets/video/hm_spk_drop.mp4", beats: 4, bpm: 140, mode: "shot", glow: .3 } };   // speaker redo 12/15 replaces billet + billet blast ("looked like a computer case")
 const FN = Object.keys(FILM);
 const CHROME = [...FN, "hmChrome", "hmInk", "hmChipX", "hmBone", "hmPipes", "hmPipesPrint"];

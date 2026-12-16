@@ -114,11 +114,14 @@ void main(){ vec2 uv=(vUv-.5)*(1.-uZoom); uv.x*=uRes.x/uRes.y; uv=rot(uRot)*uv; 
   if(uDuo>0.){ float l=dot(c,vec3(.299,.587,.114)); c=mix(c,mix(uDuoA,uDuoB,smoothstep(.15,.85,l)),uDuo); }   // duotone in two of the board's colours
   if(uPost>0.){ c=mix(c,floor(c*4.+.5)/4.,uPost); }                                                           // poster steps
   if(uInv>0.) c=mix(c,1.-c,uInv);                                                                   // bar-line invert (hit boards)
-  if(uEcg>0.){ float span=2., xb=vUv.x*span, head=mod(uBeat.x+uBeat.y,span), age=mod(head-xb,span), amp=.13+.1*uBeat.w;   // sweeps 2 beats per screen width, like a monitor
-    float d=1e3; for(int i=-3;i<=3;i++){ float xx=xb+float(i)*.004; float y=.22+ecgW(fract(xx))*amp; d=min(d,length(vec2(float(i)*.004/span*uRes.x/uRes.y,(vUv.y-y)))); }
-    float ln=exp(-d*d*uRes.y*uRes.y*.25)+exp(-d*uRes.y*.08)*.25, fade=exp(-age*1.6)*step(age,span-.05)+smoothstep(.06,0.,age)*1.5;
-    float bg=1.-smoothstep(.04,.2,dot(c,vec3(.299,.587,.114)));   // drawn on the dark background only, so it sits behind the subject
-    c+=uEcgC*ln*fade*bg*uEcg; }
+  if(uEcg>0.){ float bg=1.-smoothstep(.04,.2,dot(c,vec3(.299,.587,.114)));   /* drawn on the dark background only, so it sits behind the subject */
+    for(int L=0;L<3;L++){   /* three monitor lanes, one per band: bass = one beat per complex, mids = two, highs = four; a quiet band flatlines */
+      float per=L==0?1.:L==1?.5:.25, base=L==0?.2:L==1?.52:.82, lv=L==0?uAud.y:L==1?uAud.z:uAud.w;
+      vec3 col=L==0?uEcgC:L==1?vec3(1.,.55,.08):vec3(.92,.88,.8);
+      float span=2., xb=vUv.x*span, head=mod(uBeat.x+uBeat.y+float(L)*.37,span), age=mod(head-xb,span), amp=(L==0?.12:.07)*(.25+1.4*lv)*(.8+.4*uBeat.w);
+      float st=.004*per, d=1e3; for(int i=-4;i<=4;i++){ float xx=xb+float(i)*st; float y=base+ecgW(fract(xx/per))*amp; d=min(d,length(vec2(float(i)*st/span*uRes.x/uRes.y,vUv.y-y))); }   /* sample step follows the lane, so the fast lanes keep solid strokes */
+      float ln=exp(-d*d*uRes.y*uRes.y*.25)+exp(-d*uRes.y*.08)*.25, fade=exp(-age*1.6)*step(age,span-.05)+smoothstep(.06,0.,age)*1.5;
+      c+=col*ln*fade*bg*uEcg*(L==0?1.:.7); } }
   c+=uStrobe+uFlash;
   c+=(h21(gl_FragCoord.xy+float(uFrame%97)*7.)-.5)*uGrain;                      // grain
   c*=1.-uScan*step(fract(vUv.y*uLines/3.),.333);                             // the wall is still a screen
