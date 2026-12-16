@@ -323,12 +323,12 @@ def spk_scene(lens, cam_at):
     # dust: motes resting on the woofer face; three groups jump off it on every beat by different amounts
     rnd = random.Random(3); groups = [bpy.data.objects.new(f"dustg{g}", None) for g in range(6)]   # groups sit at the cone centre: scaling one sprays its motes outward
     for g in groups: bpy.context.collection.objects.link(g); g.location = DC
-    dm = bpy.data.materials.new("dust"); dm.use_nodes = True; setp(bsdf(dm), Base=(.5, .48, .45, 1), Rough=.6, Emis=(1, .9, .8, 1), EmisS=.7)
-    bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=2, radius=.0065); proto = bpy.context.active_object; bpy.ops.object.shade_smooth(); proto.data.materials.append(dm); proto.hide_render = True
-    for i in range(480):
+    dm = bpy.data.materials.new("dust"); dm.use_nodes = True; setp(bsdf(dm), Base=(.2, .19, .18, 1), Rough=.7, Emis=(1, .9, .8, 1), EmisS=.25)   # fine grey grit, not white beads
+    bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=1, radius=.0022); proto = bpy.context.active_object; bpy.ops.object.shade_smooth(); proto.data.materials.append(dm); proto.hide_render = True
+    for i in range(1800):   # many tiny motes (the group scale on a hit also scales each mote: big motes read as foam balls)
         r = .4 * math.sqrt(rnd.random()) * .95; a = rnd.random() * math.tau; c = Vector((math.cos(a) * r, -.47 - .26 * (1 - r / .4) * .9 + .26 * (r / .4) * 0, .58 + math.sin(a) * r))
         c.y = -.47 + .24 * (1 - r / .4) - .02   # sits on the cone (deeper toward the centre)
-        m = bpy.data.objects.new(f"dust{i}", proto.data); bpy.context.collection.objects.link(m); m.location = c - DC; m.parent = groups[i % 6]; sc = .5 + rnd.random() * 1.6; m.scale = (sc, sc, sc)
+        m = bpy.data.objects.new(f"dust{i}", proto.data); bpy.context.collection.objects.link(m); m.location = c - DC; m.parent = groups[i % 6]; sc = .4 + rnd.random() ** 3 * 1.4; m.scale = (sc, sc, sc)
     F = bpy.data.lights.new("coneFill", "AREA"); F.energy = 60; F.size = .6; F.color = (1, .92, .85); fo = bpy.data.objects.new("coneFill", F); bpy.context.collection.objects.link(fo); fo.location = (1.4, -2.2, 1.6)
     ft = bpy.data.objects.new("coneFillT", None); bpy.context.collection.objects.link(ft); ft.location = (0, -.5, .58); c = fo.constraints.new("TRACK_TO"); c.target = ft; c.track_axis = "TRACK_NEGATIVE_Z"; c.up_axis = "UP_Y"
     R = bpy.data.lights.new("coneRim", "SPOT"); R.energy = 400; R.spot_size = .5; R.spot_blend = .6; R.color = (1, .08, .03); ro = bpy.data.objects.new("coneRim", R); bpy.context.collection.objects.link(ro); ro.location = (-1.2, -1.4, .2)
@@ -336,6 +336,7 @@ def spk_scene(lens, cam_at):
     bpy.context.view_layer.update(); hp = ob("hs_horn").matrix_world.translation
     H = bpy.data.lights.new("hornGlow", "POINT"); H.energy = 25; H.shadow_soft_size = .05; H.color = (1, .15, .06); ho = bpy.data.objects.new("hornGlow", H); bpy.context.collection.objects.link(ho); ho.location = (hp.x, hp.y + .38, hp.z); ho.parent = ob("hs_horn"); ho.matrix_parent_inverse = ob("hs_horn").matrix_world.inverted()
     cam, tgt = camera(*cam_at, lens); cam.data.dof.aperture_fstop = 4
+    sc = bpy.context.scene; sc.render.use_motion_blur = True; sc.render.motion_blur_shutter = .5   # flying grit streaks
     return cam, tgt, beams, groups
 
 def hm_spk():   # 8-beat loop: the woofer pumps on every kick, dust jumps off the cone, beams sweep through smoke, slow dolly
