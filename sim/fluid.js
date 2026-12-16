@@ -7,7 +7,7 @@ export class Fluid {
   constructor(gx, w, h, dyeW, dyeH, { field = "vec2 fieldForce(vec2 uv){ return vec2(0.); }" } = {}) { this.gx = gx;
     const o = { half: true }; this.vel = gx.pingpong(w, h, o); this.dye = gx.pingpong(dyeW, dyeH, o); this.pres = gx.pingpong(w, h, o); this.div = gx.target(w, h, o); this.curlT = gx.target(w, h, o);
     const P = (s, n) => gx.program(build(s, H), n);
-    this.pAdv = P(`uniform sampler2D tVel, tSrc; uniform vec2 uTexel; uniform float uDt, uDiss; void main(){ vec2 c=vUv-uDt*texture(tVel,vUv).xy*uTexel; o=texture(tSrc,c)/(1.+uDiss*uDt); }`, "fAdv");
+    this.pAdv = P(`uniform sampler2D tVel, tSrc; uniform vec2 uTexel; uniform float uDt, uDiss; void main(){ vec2 c=vUv-uDt*texture(tVel,vUv).xy*uTexel; vec4 r=texture(tSrc,c)/(1.+uDiss*uDt); o=(any(isnan(r))||any(isinf(r)))?vec4(0):r; }   /* a NaN cell never heals: it would sit there as a black square */`, "fAdv");
     this.pCurl = P(`uniform sampler2D tVel; uniform vec2 uTexel; void main(){ float L=texture(tVel,vUv-vec2(uTexel.x,0)).y, R=texture(tVel,vUv+vec2(uTexel.x,0)).y, T=texture(tVel,vUv+vec2(0,uTexel.y)).x, B=texture(tVel,vUv-vec2(0,uTexel.y)).x; o=vec4(.5*(R-L-T+B),0,0,1); }`, "fCurl");
     this.pVort = P(`uniform sampler2D tVel, tCurl; uniform vec2 uTexel; uniform float uCurl, uDt; ${field}
 void main(){ float L=texture(tCurl,vUv-vec2(uTexel.x,0)).x, R=texture(tCurl,vUv+vec2(uTexel.x,0)).x, T=texture(tCurl,vUv+vec2(0,uTexel.y)).x, B=texture(tCurl,vUv-vec2(0,uTexel.y)).x, C=texture(tCurl,vUv).x;

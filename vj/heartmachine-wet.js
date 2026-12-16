@@ -10,7 +10,6 @@ import { build } from "../glsl/chunks.js";
 import { Fluid } from "../sim/fluid.js";
 
 const FS = `uniform sampler2D tDye; uniform vec3 uPaper, uInk, uUnder; uniform float uP, uHy, uUnderA, uDot; uniform vec2 uOff;
-float h21(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
 float vn(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x),f.y); }
 float dens(vec2 uv){ return texture(tDye,uv).r; }
 void main(){ vec2 uv=vUv+uOff, e=1./vec2(textureSize(tDye,0));
@@ -53,11 +52,11 @@ export function HeartMachineWet(gx) {
   function spray(c, R, x, y) { for (let k = 0; k < 14; k++) { const a = R() * 6.283, d = .01 + R() * .09; F.splat(c, x + Math.cos(a) * d * .45, y + Math.sin(a) * d, Math.cos(a) * 80, Math.sin(a) * 80, ink(.6), .000025 + R() * .00006); } }
   const clips = {
     hmWet(T, a) { const S = a.S, c = { uRes: [128, 58], uTime: a.now, uFrame: 0 }, bt = Math.floor(S.beat);
-      if (!st || st.v !== a.v) { st = { v: a.v, R: rnd(a.v * 977 + 13), lb: bt, ld: S.drop, ls: 0, blot: null, under: 0, look: LOOKS[a.v % LOOKS.length] };
+      if (!st || st.v !== a.v) { st = { v: a.v, R: rnd(a.v * 977 + 13), lb: bt, ld: S.drop, ls: 0, blot: null, under: 0, look: LOOKS[[0, 0, 2, 1, 0, 3][a.v % 6]] };
         for (let k = 0; k < 8; k++) F.step(c, 1 / 60, { dyeDiss: 40, velDiss: 40, iters: 2 });   // wipe the previous print
         hit(c, st.R, .3 + st.R() * .4, .3 + st.R() * .4, 1.4, a.hy); }
       const R = st.R;
-      if (S.drop < st.ld - .5) { for (let k = 0; k < 9; k++) { const an = k / 9 * 6.283 + R(); F.splat(c, .5, .5, Math.cos(an) * 1400, Math.sin(an) * 1400, ink(1.2), .005); } st.under = 1; }
+      if (S.drop < st.ld - .5) { for (let k = 0; k < 9; k++) { const an = k / 9 * 6.283 + R(); F.splat(c, .5, .5, Math.cos(an) * 1400, Math.sin(an) * 1400, ink(1.2), .003); } st.under = 1; }
       st.ld = S.drop;
       if (bt !== st.lb) { st.lb = bt; const n = S.sect === "peak" ? 2 : S.sect === "breakdown" ? (bt % 2 ? 0 : 1) : 1; for (let k = 0; k < n; k++) hit(c, R, .08 + R() * .84, .1 + R() * .8, .7 + R() * .9 * (.4 + a.hy), a.hy); }
       if (S.snare && !st.ls) spray(c, R, .1 + R() * .8, .15 + R() * .7); st.ls = S.snare ? 1 : 0;
@@ -68,7 +67,7 @@ export function HeartMachineWet(gx) {
         for (let k = 0; k < 6; k++) { const an = k / 6 * 6.283 + S.noteP * 2; F.splat(c, x + Math.cos(an) * .015, y + Math.sin(an) * .03, Math.cos(an) * 260 * S.note, Math.sin(an) * 260 * S.note, ink(0), .0018); }
         if (S.noteK === "blah") st.under = Math.max(st.under, .5 * S.note); }
       else st.blot = null;
-      F.step(c, 1 / 60, { curl: 6 + 10 * a.hy, iters: 14, velDiss: 1.4, dyeDiss: S.sect === "breakdown" ? .5 : .1 });
+      F.step(c, 1 / 60, { curl: 2 + 4 * a.hy, iters: 14, velDiss: 3, dyeDiss: S.sect === "breakdown" ? .5 : .12 + .3 * a.hy });   // low curl + fast velocity loss: hits fling and stop like real ink (hmInk is the swirling one)
       st.under *= .94;
       const sh = (a.P || 0) * .004 * a.hy, L = st.look;
       gx.pass(pWet, T, { uRes: [T.w, T.h], uTime: a.now, uFrame: 0, tDye: F.dye.read, uP: a.P, uHy: a.hy, uPaper: L.paper, uInk: L.ink, uUnder: L.under, uUnderA: st.under, uDot: Math.max(3, T.h / 140), uOff: [(Math.random() - .5) * sh, (Math.random() - .5) * sh] }); },
