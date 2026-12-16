@@ -1,16 +1,18 @@
-// Convex live GPU clips (Dec 2026, Clint: "You know what 95% takes now"). Three clips that sit between the Cycles films:
+// Convex live GPU clips (Dec 2026, Clint: "You know what 95% takes now"). Four clips that sit between the Cycles films:
 //   cxFerro  — the stable-fluids engine in a ferrofluid costume: black mirror liquid on bone stock (or black stock, studio strips).
 //              A magnet wanders and pulls the liquid; the density field grows a hex field of spikes.
 //              kick = spikes pop up · bass "blah" = the magnet drops in close, one crown stands for the whole note · snare = droplets thrown
 //              highs = strip-light sparkle · drop = every spike at full height, the pool thrown outward
-//   cxWater  — cymatics on a dish of water, shot from above with a ring light (the classic photo look, sharp at output res).
-//              Standing-wave modes (n petals, k rings) crossfade on every bass note and every 8 bars; highs add fine ripples;
-//              kick = amplitude punch; drop = a high mode slams in and rings down
+//   cxJelly  — the game's checker clip rebuilt on the GPU at output res: a checker sphere in a checker tunnel, box-filtered (crisp) edges.
+//              The outline keeps the three-lobe wobble as jelly: damped springs; bass bulges, kicks knock and contract, it overshoots
+//              and settles; lobes turn slowly; soft specular, orange/violet rim. drop = the big knock
+//   cxGyroid — the game's gyroid() (porous chrome shell, hot core through the holes) drawn with Canvas2D at output size
 //   cxPlate  — our own self-drawing sheet of the Convex Assembly (the 8-layer hero model): parts draw in on the beat, callouts land
-//              on kicks, exploded spacing breathes with the bass, live spectrum + scope panels. Variants: cyanotype / parchment.
+//              on kicks, exploded spacing breathes with the bass, live spectrum, scope and ray-trace panels (FIG. C: rays bend through the objective lens, focal length = bass). Variants: cyanotype / parchment.
 //              Drawn with Canvas2D at output size and uploaded, so the lines stay sharp at 1080p.
 import { build } from "../glsl/chunks.js";
 import { Fluid } from "../sim/fluid.js";
+import { ConvexClips } from "./convex-clips.js";
 
 /* ---------------- cxFerro ---------------- */
 const FERRO = `uniform sampler2D tDye; uniform float uSp, uHy, uHi, uDark, uGrid, uT; uniform vec2 uMagP;
@@ -44,29 +46,40 @@ void main(){ float asp=uRes.x/uRes.y; vec2 q=(vUv-.5)*vec2(asp,1.);
   c=mix(c,mix(vec3(.84,.82,.78),vec3(.016),uDark)*.7,smoothstep(1.2,2.4,t));   // far fog into the stock
   o=vec4(pow(clamp(c,0.,1.),vec3(1./2.2)),1.); }`;
 
-/* ---------------- cxWater ---------------- */
-const WATER = `uniform vec4 uMA, uMB; uniform float uMix, uAmp, uRip, uT, uHy, uRing, uTint, uDk;
-// a standing mode: n petals, k rings, phase. Bessel-ish radial falloff
-float mode(vec2 p, vec4 M){ float r=length(p), a=atan(p.y,p.x); return cos(M.y*1.4*r*6.2832-uT*M.z+(.5+.9*r)*cos(M.x*a+M.w+uT*.15))/sqrt(1.+r*M.y*3.); }   /* phase-modulated rings: continuous petal-wavy lines, like the photos */
-float H(vec2 p){ float r=length(p); float h=mix(mode(p,uMA),mode(p,uMB),uMix)*uAmp;
-  h+=mode(p*vec2(1.,-1.),vec4(uMA.x+3.,uMA.y*.55,-uMA.z*.7,1.))*uAmp*.35;   /* a second, slower mode beats against the first */
-  h+=sin(r*48.-uT*10.)*uRip*.05/(1.+r*4.);   // highs: fine ring ripples
-  h+=uDk*sin(r*40.-uDk*20.)*exp(-r*3.)*.6;
-  return h*smoothstep(1.,.86,r); }
-void main(){ float asp=uRes.x/uRes.y; vec2 p=(vUv-.5)*vec2(asp,1.)*2.15; float r=length(p);
-  float e=1.5/uRes.y*2.15; float hx=H(p+vec2(e,0))-H(p-vec2(e,0)), hy=H(p+vec2(0,e))-H(p-vec2(0,e));
-  vec3 n=normalize(vec3(-hx/e*.025,-hy/e*.025,1.));
-  vec3 rr=reflect(vec3(0,0,-1),n);   // camera straight down
-  float el=length(rr.xy);   // angle off vertical
-  float ring=exp(-pow((el-uRing)*9.,2.))+.4*exp(-pow((el-uRing*.5)*12.,2.));            // the ring light: one bright band at one slope
-  float fill=exp(-pow((el-.02)*30.,2.))*.25;           // flat water: dim centre highlight
-  vec3 col=mix(vec3(1.),mix(vec3(1.,.62,.3),vec3(.72,.55,1.),step(.5,fract(uTint*.5+.25))),step(.5,uTint));
-  vec3 c=col*(ring*(1.1+.6*uHy)+fill)+vec3(.004);
-  // dish: a thin metal rim and the dark surround
-  float rim=exp(-pow((r-1.)*60.,2.)); c=mix(c,vec3(.003),smoothstep(.995,1.01,r)); c+=vec3(.55)*rim*(.6+.4*uHy);
-  c+=vec3(.025)*exp(-pow((r-1.08)*14.,2.));
-  c*=1.-.25*smoothstep(.4,1.,r);
-  o=vec4(pow(clamp(c,0.,1.),vec3(1./2.2)),1.); }`;
+/* ---------------- cxJelly ---------------- */
+// The game's checker clip rebuilt on the GPU: a checker sphere turning inside a checker tunnel. The sphere's outline keeps the game's
+// three-lobe wobble, now a damped spring (jelly): bass sets how far it wants to bulge, kicks knock it, it overshoots and settles.
+const JELLY = `uniform float uR, uJ, uJ2, uLob, uRot, uZ, uHy, uInv, uRim, uSpec, uFlash;
+// box-filtered checker: p in cell units, w = the pixel footprint; returns 0..1 coverage of the light cells
+float chk(vec2 p, vec2 w){ w=max(w,vec2(1e-4)); vec2 i=2.*(abs(fract((p-.5*w)*.5)-.5)-abs(fract((p+.5*w)*.5)-.5))/w; return .5-.5*i.x*i.y; }
+void main(){ float asp=uRes.x/uRes.y; vec2 p=(vUv-.5)*vec2(asp,1.);
+  float a=atan(p.y,p.x), r0=length(p), px=1./uRes.y;
+  float wob=1.+uJ*sin(3.*a+uLob)+uJ2*sin(2.*a-uLob*1.7);       // the jelly outline: three lobes plus a softer two-lobe sway
+  float r=r0*wob, R=uR;
+  vec3 col;
+  // tunnel: angular cells x depth rings, rushing outward; fog to black toward the vanishing point
+  float a2=atan(-p.y,-p.x); float da=min(fwidth(a),fwidth(a2));   /* no derivative spike on the atan seam */
+  float dd=.556/max(r0,1e-3)+uZ; vec2 tq=vec2(a*12./PI, dd*4.), tw=vec2(da*12./PI, fwidth(dd)*4.);
+  float tc=chk(tq+vec2(0.,0.), tw); tc=mix(tc,1.-tc,uInv);
+  float near=smoothstep(R*1.0,R*1.0+.24,r0);                   // contact shadow round the sphere
+  float far=exp(-max(dd-uZ-1.,0.)*.55);                         // depth fog
+  vec3 lt=vec3(.93,.91,.86), dk=vec3(.018,.014,.026);
+  col=mix(dk,lt*(.4+.6*uHy),tc)*mix(.12,1.,near)*far*mix(.4,1.,smoothstep(R,1.,r0));   /* deep walls darker, near walls lit */
+  col+=vec3(1.,.54,.16)*.05*exp(-r0*3.)*(1.-near*.6);            // the sphere's warm spill on the near walls
+  // sphere
+  float fw=fwidth(r);
+  float inS=smoothstep(R+fw*.75,R-fw*.75,r);
+  if(inS>0.){ vec2 q=p*wob; float z=sqrt(max(R*R-dot(q,q),0.)); vec3 n=normalize(vec3(q,z));
+    float lon=atan(q.x,z)+uRot, lat=asin(clamp(q.y/R,-1.,1.)); vec2 sq=vec2(lon,lat)*8./PI;
+    float sc=chk(sq,fwidth(sq)); sc=mix(sc,1.-sc,uInv);
+    vec3 base=mix(vec3(.03,.025,.035),vec3(.95,.93,.88),sc);
+    vec3 L=normalize(vec3(-.55,.6,.75)), V=vec3(0.,0.,1.), H=normalize(L+V);
+    float dif=.3+.7*max(dot(n,L),0.), sp=pow(max(dot(n,H),0.),28.)*uSpec+pow(max(dot(n,H),0.),4.)*.08;
+    float fr=pow(1.-n.z,3.);
+    vec3 rim=mix(vec3(1.,.54,.16),vec3(.6,.3,1.),smoothstep(-.6,.6,n.x-n.y));   // orange from the lower left, violet from the upper right
+    vec3 s=base*dif*(.55+.45*n.z)+vec3(1.,.97,.92)*sp+rim*fr*uRim+uFlash*vec3(1.,.6,.25)*.25;
+    col=mix(col,s,inS); }
+  o=vec4(pow(clamp(col,0.,1.),vec3(1./2.2)),1.); }`;
 
 /* ---------------- cxPlate (Canvas2D at output size) ---------------- */
 const PARTS = ["OBJECTIVE LENS", "POROUS SHELL", "CAPILLARY RING", "OP-ART SPHERE", "FERRO CROWN", "RESONATOR RINGS", "PLASMA CORE", "MENISCUS CAP"];
@@ -83,9 +96,12 @@ function plateDraw(g, W, H, st, a) {
   g.strokeStyle = L.grid; g.lineWidth = 1; const gs = 24 * u; g.beginPath(); for (let x = (W / 2) % gs; x < W; x += gs) { g.moveTo(x, 0); g.lineTo(x, H); } for (let y = (H / 2) % gs; y < H; y += gs) { g.moveTo(0, y); g.lineTo(W, y); } g.stroke();
   // border + title block
   g.strokeStyle = ink(.7); g.lineWidth = 1.5 * u; g.strokeRect(14 * u, 14 * u, W - 28 * u, H - 28 * u); g.lineWidth = .7 * u; g.strokeRect(20 * u, 20 * u, W - 40 * u, H - 40 * u);
-  const tbW = 300 * u, tbH = 62 * u, tbX = W - 20 * u - tbW, tbY = H - 20 * u - tbH; g.lineWidth = 1 * u; g.strokeRect(tbX, tbY, tbW, tbH); g.beginPath(); g.moveTo(tbX, tbY + 30 * u); g.lineTo(tbX + tbW, tbY + 30 * u); g.moveTo(tbX + 190 * u, tbY + 30 * u); g.lineTo(tbX + 190 * u, tbY + tbH); g.stroke();
-  g.fillStyle = ink(.92); g.font = `${L.it}700 ${19 * u}px ${L.font}`; g.textBaseline = "middle"; g.fillText("CONVEX ASSEMBLY", tbX + 10 * u, tbY + 15 * u);
-  g.font = `${L.it}${10 * u}px ${L.font}`; g.fillStyle = ink(.75); g.fillText(`SHEET 3/5  1:1  REV ${"ABCDEFG"[st.rev % 7]}`, tbX + 10 * u, tbY + 46 * u); g.fillText(`${(S.bpm || 143).toFixed(1)} BPM`, tbX + 200 * u, tbY + 46 * u);
+  // everything boxed sits on the sheet grid: edges on grid lines, sizes in whole cells (no free-floating "web page" boxes)
+  const gx0 = (W / 2) % gs, gy0 = (H / 2) % gs, rowB = gy0 + Math.floor((H - 24 * u - gy0) / gs) * gs, rowT = rowB - 3 * gs;
+  const tbW = 13 * gs, tbH = 3 * gs, tbX = gx0 + Math.floor((W - 24 * u - tbW - gx0) / gs) * gs, tbY = rowT; g.lineWidth = 1 * u; g.strokeRect(tbX, tbY, tbW, tbH);
+  g.beginPath(); g.moveTo(tbX, tbY + 1.5 * gs); g.lineTo(tbX + tbW, tbY + 1.5 * gs); g.moveTo(tbX + 8 * gs, tbY + 1.5 * gs); g.lineTo(tbX + 8 * gs, tbY + tbH); g.stroke();
+  g.fillStyle = ink(.92); g.font = `${L.it}700 ${19 * u}px ${L.font}`; g.textBaseline = "middle"; g.fillText("CONVEX ASSEMBLY", tbX + 10 * u, tbY + .75 * gs);
+  g.font = `${L.it}${10 * u}px ${L.font}`; g.fillStyle = ink(.75); g.fillText(`SHEET 3/5  1:1  REV ${"ABCDEFG"[st.rev % 7]}`, tbX + 10 * u, tbY + 2.25 * gs); g.fillText(`${(S.bpm || 143).toFixed(1)} BPM`, tbX + 8 * gs + 10 * u, tbY + 2.25 * gs);
   // the assembly: side elevation along a horizontal axis
   const cy = H * .47, sc = 64 * u, cx = W * .5 - 20 * u;
   st.ex += ((1 + .22 * P * hy + (S.noteK === "blah" ? .45 * S.note : 0) + (S.drop < 1.2 ? .8 * Math.exp(-S.drop * 2) : 0)) - st.ex) * .18;
@@ -119,39 +135,73 @@ function plateDraw(g, W, H, st, a) {
     g.restore();
     // callout: leader up or down, numbered bubble, label. It lands on this part's kick.
     const cq = Math.max(0, Math.min(1, st.call[i])); if (cq <= 0) continue;
-    const up = i % 2 === 0, ly = up ? cy - r - 40 * u - (i % 4 === 0 ? 26 * u : 0) : cy + r + 40 * u + (i % 4 === 1 ? 26 * u : 0), ty = cy + (up ? -r : r) - pop * 10 * u;
+    const up = i % 2 === 0, ly = up ? cy - r - 40 * u - (i % 4 === 0 ? 26 * u : 0) : cy + r + 32 * u   /* lower callouts stay clear of the dimension line */, ty = cy + (up ? -r : r) - pop * 10 * u;
     g.strokeStyle = ink(.85); g.lineWidth = 1 * u; g.beginPath(); g.moveTo(x, ty); g.lineTo(x, ty + (ly - ty) * cq); g.stroke();
     g.fillStyle = ink(1); g.beginPath(); g.arc(x, ty, 2.4 * u, 0, 7); g.fill();
     if (cq >= 1) { g.beginPath(); g.arc(x, ly, 11 * u, 0, 7); g.fillStyle = L.bg; g.fill(); g.strokeStyle = st.flash[i] > .1 ? L.acc : ink(.95); g.lineWidth = (1.2 + st.flash[i] * 2) * u; g.stroke();
       g.fillStyle = ink(.95); g.textAlign = "center"; g.font = `${L.it}700 ${11 * u}px ${L.font}`; g.fillText(String(i + 1).padStart(2, "0"), x, ly + .5 * u);
-      g.textAlign = "left"; g.font = `${L.it}${10.5 * u}px ${L.font}`; g.fillText(PARTS[i], x + 16 * u, ly + (up ? -4 : 4) * u); }
+      const lft = i === 3; g.textAlign = lft ? "right" : "left"; g.font = `${L.it}${10.5 * u}px ${L.font}`; g.fillText(PARTS[i], x + (lft ? -16 : 16) * u, ly + (up ? -4 : 4) * u); g.textAlign = "left"; }   /* 04 reads to the left: the ferro crown's spikes own the space to its right */
   }
   // dimension line between first and last station (ticks flash on hats)
-  if (st.draw > .95) { const y = cy + 1.55 * sc, x0 = X(0), x1 = X(7); g.strokeStyle = ink(.7); g.lineWidth = 1 * u; g.beginPath(); g.moveTo(x0, y); g.lineTo(x1, y); g.moveTo(x0, y - 6 * u); g.lineTo(x0, y + 6 * u); g.moveTo(x1, y - 6 * u); g.lineTo(x1, y + 6 * u); g.stroke();
-    for (let i = 0; i < 8; i++) { const x = X(i); g.strokeStyle = i === st.hatI ? L.acc : ink(.5); g.lineWidth = (i === st.hatI ? 2 : 1) * u; g.beginPath(); g.moveTo(x, y - 4 * u); g.lineTo(x, y + 4 * u); g.stroke(); }
-    g.fillStyle = ink(.85); g.textAlign = "center"; g.font = `${L.it}${10 * u}px ${L.font}`; g.fillText(`${(8.1 * st.ex).toFixed(2)} u  OVERALL`, (x0 + x1) / 2, y + 13 * u); g.textAlign = "left"; }
-  // panels: spectrum trace + scope (live)
-  const pw = 190 * u, ph = 64 * u, px = 32 * u, py = H - 20 * u - ph;
-  for (let k = 0; k < 2; k++) { const x = px + k * (pw + 12 * u); g.strokeStyle = ink(.6); g.lineWidth = 1 * u; g.strokeRect(x, py, pw, ph);
-    g.fillStyle = ink(.7); g.font = `${L.it}${9 * u}px ${L.font}`; g.fillText(k ? "FIG. B  PRESSURE / TIME" : "FIG. A  RESPONSE / FREQ", x + 6 * u, py + 9 * u);
+  if (st.draw > .95) { const y = rowT - 14 * u, x0 = X(0), x1 = X(7), lab = `${(8.1 * st.ex).toFixed(2)} u  OVERALL`; g.font = `${L.it}${10 * u}px ${L.font}`; const gw = g.measureText(lab).width / 2 + 8 * u, xm = (x0 + x1) / 2;   /* drafting style: the figure breaks the line */
+    g.strokeStyle = ink(.7); g.lineWidth = 1 * u; g.beginPath(); g.moveTo(x0, y); g.lineTo(xm - gw, y); g.moveTo(xm + gw, y); g.lineTo(x1, y); g.moveTo(x0, y - 6 * u); g.lineTo(x0, y + 6 * u); g.moveTo(x1, y - 6 * u); g.lineTo(x1, y + 6 * u); g.stroke();
+    for (let i = 0; i < 8; i++) { const x = X(i); if (Math.abs(x - xm) < gw) continue; g.strokeStyle = i === st.hatI ? L.acc : ink(.5); g.lineWidth = (i === st.hatI ? 2 : 1) * u; g.beginPath(); g.moveTo(x, y - 4 * u); g.lineTo(x, y + 4 * u); g.stroke(); }
+    g.fillStyle = ink(.85); g.textAlign = "center"; g.font = `${L.it}${10 * u}px ${L.font}`; g.fillText(lab, xm, y); g.textAlign = "left"; }
+  // panels on the grid, one cell apart: FIG. A spectrum, FIG. B scope, FIG. C ray trace through the objective lens
+  const px = gx0 + Math.ceil((32 * u - gx0) / gs) * gs, py = rowT, ph = 3 * gs, nC = Math.max(3, Math.min(8, Math.floor(((tbX - gs - px) / gs - 2) / 3))), pw = nC * gs;
+  const head = (x, w, long, short, right) => { g.font = `${L.it}${9 * u}px ${L.font}`; const rw = right ? g.measureText(right).width + 10 * u : 0;
+    g.fillStyle = ink(.7); g.fillText(g.measureText(long).width + rw < w - 12 * u ? long : short, x + 6 * u, py + 9 * u);
+    if (right) { g.textAlign = "right"; g.fillStyle = L.acc; g.fillText(right, x + w - 6 * u, py + 9 * u); g.textAlign = "left"; } };
+  for (let k = 0; k < 2; k++) { const x = px + k * (pw + gs); g.strokeStyle = ink(.6); g.lineWidth = 1 * u; g.strokeRect(x, py, pw, ph);
+    head(x, pw, k ? "FIG. B  PRESSURE / TIME" : "FIG. A  RESPONSE / FREQ", k ? "FIG. B" : "FIG. A");
     g.strokeStyle = k ? L.acc : ink(.95); g.lineWidth = 1.4 * u; g.beginPath();
     for (let j = 0; j <= 60; j++) { const f = j / 60, yy = k ? Math.sin(f * 6.283 * (2 + (S.beat % 4)) + a.now * 6) * (.15 + .6 * (S.bass || 0)) * Math.sin(f * Math.PI) : ((S.spec && S.spec[Math.min(17, f * 18 | 0)]) || 0) * .85 - .4;
       const X2 = x + 6 * u + f * (pw - 12 * u), Y2 = py + ph * .58 - yy * ph * .4; j ? g.lineTo(X2, Y2) : g.moveTo(X2, Y2); } g.stroke(); }
+  rayPanel(g, px + 2 * (pw + gs), py, pw, ph, st, a, L, ink, u, head);
   // drop: a red-pencil circle and a note around the core
   if (S.drop < 4 && st.draw > .95) { const q = Math.min(1, S.drop / .5), x = X(6); g.strokeStyle = L.acc; g.lineWidth = 2.4 * u; g.setLineDash([360 * u * q, 1e5]); g.beginPath(); g.ellipse(x, cy, 1.2 * sc, .9 * sc, -.2, 0, 6.6); g.stroke(); g.setLineDash([]);
     if (q >= 1) { g.fillStyle = L.acc; g.font = `${L.it}700 ${14 * u}px ${L.font}`; const msg = "CRITICAL  ·  DO NOT FOCUS HERE", mw = g.measureText(msg).width; g.fillText(msg, Math.min(x + 1.25 * sc, W - 34 * u - mw), cy - 1.05 * sc); } }
 }
 
+// FIG. C: parallel light enters from the left, bends through the objective lens (smooth curves, no kinks) and meets at the focus.
+// The focal length rides the bass on a spring; one ray per beat carries the accent and a flowing dash; the focus point pulses on the kick.
+function rayPanel(g, x, y, w, h, st, a, L, ink, u, head) {
+  const S = a.S, P = a.P, bt = Math.floor(S.beat), N = 7;
+  if (st.f === undefined) { st.f = .55; st.fv = 0; }
+  st.fv += ((.62 - .38 * (S.bass || 0) - .1 * P) - st.f) * .08; st.fv *= .8; st.f = Math.max(.18, Math.min(.8, st.f + st.fv));
+  g.strokeStyle = ink(.6); g.lineWidth = 1 * u; g.strokeRect(x, y, w, h);
+  const top = y + 17 * u, bot = y + h - 11 * u, ax = (top + bot) / 2, bh = (bot - top) / 2, lx = x + w * .3, lh = bh * .92, span = x + w - 4 * u - lx, fx = lx + st.f * span;
+  head(x, w, "FIG. C  OBJECTIVE / RAY TRACE", "FIG. C", `f ${(st.f * 50).toFixed(1)}`);
+  g.save(); g.beginPath(); g.rect(x + u, top - 3 * u, w - 2 * u, bot - top + 6 * u); g.clip();
+  g.strokeStyle = ink(.35); g.lineWidth = .8 * u; g.setLineDash([7 * u, 3 * u, 1.5 * u, 3 * u]); g.beginPath(); g.moveTo(x + 4 * u, ax); g.lineTo(x + w - 4 * u, ax); g.stroke(); g.setLineDash([]);
+  const pop = st.pop[0] || 0, lw = lh * (.3 + .04 * pop);   // the lens is part 01: it pops on its own beat like the elevation does
+  for (let k = 0; k < N; k++) { const hk = (k / (N - 1) * 2 - 1) * lh * .78, y0 = ax + hk, hot = k === bt % N;
+    const dx = fx - lx, dy = ax - y0, l = Math.hypot(dx, dy) || 1, ux = dx / l, uy = dy / l, s = Math.min(lw * 1.6, 14 * u);
+    let xe = x + w - 2 * u, ye = ax; if (Math.abs(uy) > 1e-4) { const xm = fx + bh * Math.abs(ux / uy); xe = Math.min(xe, xm); ye = ax + (xe - fx) * uy / ux; }
+    g.beginPath(); g.moveTo(x + 2 * u, y0); g.lineTo(lx - s, y0); g.quadraticCurveTo(lx, y0, lx + ux * s, y0 + uy * s); g.lineTo(xe, ye);
+    if (hot) { g.strokeStyle = L.acc; g.lineWidth = 1.6 * u; g.setLineDash([9 * u, 5 * u]); g.lineDashOffset = -((S.beat || 0) + (S.phase || 0)) * 14 * u; }
+    else { g.strokeStyle = ink(.62); g.lineWidth = .9 * u; g.setLineDash([]); }
+    g.stroke(); }
+  g.setLineDash([]); g.lineDashOffset = 0;
+  g.strokeStyle = ink(.95); g.lineWidth = 1.3 * u; g.beginPath(); g.moveTo(lx, ax - lh); g.quadraticCurveTo(lx - lw * 2, ax, lx, ax + lh); g.quadraticCurveTo(lx + lw * 2, ax, lx, ax - lh); g.stroke();
+  g.fillStyle = L.acc; g.beginPath(); g.arc(fx, ax, (2 + 2.6 * P) * u, 0, 7); g.fill();
+  g.restore();
+  // f dimension under the band: lens to focus, ticks at both ends
+  const dy2 = y + h - 5 * u; g.strokeStyle = ink(.55); g.lineWidth = .8 * u; g.beginPath(); g.moveTo(lx, dy2); g.lineTo(fx, dy2); g.moveTo(lx, dy2 - 3 * u); g.lineTo(lx, dy2 + 3 * u); g.moveTo(fx, dy2 - 3 * u); g.lineTo(fx, dy2 + 3 * u); g.stroke();
+}
+
 export function ConvexLive(gx) {
   const gl = gx.gl;
-  const pF = gx.program(build(FERRO, ["hash"]), "cxFerro"), pW = gx.program(build(WATER, ["hash"]), "cxWater");
+  const pF = gx.program(build(FERRO, ["hash"]), "cxFerro"), pJ = gx.program(build(JELLY, []), "cxJelly");
   const pC = gx.program(build(`uniform sampler2D tC; void main(){ o=vec4(texture(tC,vUv).rgb,1.); }`, []), "cxCopy");
   const F = new Fluid(gx, 128, 58, 960, 432, { field: `uniform vec2 uMag; uniform float uPull; uniform sampler2D tFeDye; vec2 fieldForce(vec2 uv){ float d=texture(tFeDye,uv).r; vec2 q=(uMag-uv)*vec2(2.22,1.); float l=length(q)+.03; return normalize(q)*uPull*min(d,1.2)/(l*l*6.+.4); }` });
-  const progs = [pF, pW, pC, ...F.progs];
+  const progs = [pF, pJ, pC, ...F.progs];
   const rnd = s => () => (s = (s * 16807) % 2147483647) / 2147483647;
-  let fe = null, wa = null, pl = null;
+  let fe = null, je = null, pl = null;
   const cv = document.createElement("canvas"), g2 = cv.getContext("2d"), tex = gx.texture(null);
-  const MODES = [[3, 2, 1.2], [5, 3, 1.6], [6, 4, 1.1], [8, 3, 2.], [4, 5, 1.4], [7, 2, 1.8], [9, 4, 1.3], [12, 5, 2.4], [6, 6, 1.5], [10, 3, 1.7]];
+  const gy = ConvexClips(), cvG = document.createElement("canvas"), gG = cvG.getContext("2d"), texG = gx.texture(null);   // cxGyroid: the game's gyroid() drawn at output size
+  { const fc = document.createElement("canvas").getContext("2d");   /* fonts are looked up before the first frame: a first lookup mid-set stalled ~100 ms on Windows */
+    for (const L of LOOK) for (const w of ["", "700 "]) { const f = `${L.it}${w}12px ${L.font}`; fc.font = f; fc.measureText("CONVEX 0123"); fc.fillText("CONVEX 0123", 0, 12); try { document.fonts && document.fonts.load(f).catch(() => {}); } catch (e) {} } }
   const clips = {
     cxFerro(T, a) { const S = a.S, c = { uRes: [128, 58], uTime: a.now, uFrame: 0 }, bt = Math.floor(S.beat);
       if (!fe || fe.v !== a.v) { fe = { v: a.v, R: rnd(a.v * 811 + 7), lb: bt, ld: S.drop, ls: 0, sp: .3, spV: 0, mag: [.5, .5], dark: a.v % 3 === 2 ? 1 : 0 };
@@ -172,16 +222,23 @@ export function ConvexLive(gx) {
       F.splat(c, fe.mag[0], fe.mag[1], 0, 0, [.012, .012, .012], .0035);   /* the magnet keeps its pool fed */
       F.step(c, 1 / 60, { curl: .5, iters: 14, velDiss: 4, dyeDiss: .18 });
       gx.pass(pF, T, { uRes: [T.w, T.h], uTime: t, uFrame: 0, tDye: F.dye.read, uSp: fe.sp, uHy: a.hy, uHi: (S.high || 0) * (.4 + a.hy) + (S.hatP || 0) * .5, uDark: fe.dark, uGrid: 17, uT: t, uMagP: fe.mag }); },
-    cxWater(T, a) { const S = a.S, t = a.now, bt = Math.floor(S.beat);
-      if (!wa || wa.v !== a.v) { wa = { v: a.v, R: rnd(a.v * 523 + 3), A: MODES[a.v % MODES.length], B: MODES[(a.v + 3) % MODES.length], mix: 1, amp: .5, lastK: "", lb: bt, ph: 0, ld: S.drop, dropT: 9 }; }
-      const next = () => { wa.A = wa.B; wa.B = MODES[(wa.R() * MODES.length) | 0]; wa.mix = 0; };
-      const nk = S.note > .05 ? S.noteK : ""; if (nk && nk !== wa.lastK) next(); wa.lastK = nk;
-      if (bt !== wa.lb) { wa.lb = bt; if (bt % 32 === 0) next(); wa.amp += .35 + .4 * a.hy; }
-      if (S.drop < wa.ld - .5) { wa.A = wa.B; wa.B = [14, 6, 3]; wa.mix = .6; wa.dropT = 0; } wa.ld = S.drop; wa.dropT += 1 / 60;
-      wa.mix = Math.min(1, wa.mix + 1 / 60 / (nk === "blah" ? .5 : 1.2));
-      const tgt = .35 + .45 * (S.bass || 0) + .3 * (nk ? S.note : 0); wa.amp += (tgt - wa.amp) * .08;
-      const mx = wa.mix * wa.mix * (3 - 2 * wa.mix);
-      gx.pass(pW, T, { uRes: [T.w, T.h], uTime: t, uFrame: 0, uMA: [wa.A[0], wa.A[1], wa.A[2], 0], uMB: [wa.B[0], wa.B[1], wa.B[2], 1.3], uMix: mx, uAmp: wa.amp, uRip: (S.high || 0) * (.5 + a.hy) + (S.hatP || 0) * .4, uT: t, uHy: a.hy, uRing: .3 + .04 * Math.sin(t * .2), uTint: a.v % 4, uDk: wa.dropT < 3 ? Math.exp(-wa.dropT * 1.2) : 0 }); },
+    cxJelly(T, a) { const S = a.S, t = a.now, bt = Math.floor(S.beat);
+      if (!je || je.v !== a.v) je = { v: a.v, lt: t, lb: bt, ld: S.drop, ls: 0, J: 0, Jv: 0, J2: 0, J2v: 0, B: 0, Bv: 0, rot: 0, z: 0, lob: a.v % 7, fl: 0, sg: 1 };
+      const dt = Math.min(1 / 20, Math.max(1 / 240, t - je.lt)); je.lt = t;   // seeks can send time backwards: clamp
+      // three damped springs: J = three-lobe wobble (~2.2 Hz, light damping, so it overshoots), J2 = two-lobe sway, B = breath (scale)
+      const spr = (x, v, tgt, f, z) => { const w = 6.283 * f; v += (-w * w * (x - tgt) - 2 * z * w * v) * dt; return [x + v * dt, v]; };
+      if (bt !== je.lb) { je.lb = bt; je.sg = -je.sg; je.Jv += je.sg * (.45 + .7 * a.hy) * (.6 + .6 * (S.bass || 0)); je.Bv -= .5 + .6 * a.hy; je.fl = Math.max(je.fl, .5 + .5 * a.hy); }   // kick: knock + contract
+      if (S.snare && !je.ls) je.J2v += .5 + .5 * a.hy; je.ls = S.snare ? 1 : 0;
+      if (S.drop < je.ld - .5) { je.Jv += 2.6; je.J2v -= 1.6; je.Bv -= 2.2; je.fl = 1.6; } je.ld = S.drop;   // drop: the big knock
+      [je.J, je.Jv] = spr(je.J, je.Jv, .05 * (S.bass || 0), 2.2, .11); [je.J2, je.J2v] = spr(je.J2, je.J2v, 0, 1.5, .16); [je.B, je.Bv] = spr(je.B, je.Bv, .12 * (S.bass || 0), 3, .28);
+      je.J = Math.max(-.2, Math.min(.2, je.J)); je.J2 = Math.max(-.12, Math.min(.12, je.J2)); je.B = Math.max(-.2, Math.min(.3, je.B));
+      je.lob += dt * (.3 + .3 * a.hy); je.rot += dt * .8 * (.7 + .5 * a.hy); je.z += dt * (.6 + 1.4 * a.hy); je.fl *= Math.exp(-dt * 6);
+      gx.pass(pJ, T, { uRes: [T.w, T.h], uTime: t, uFrame: 0, uR: .3 * (1 + je.B), uJ: je.J, uJ2: je.J2 * .5, uLob: je.lob, uRot: je.rot, uZ: je.z, uHy: a.hy, uInv: a.v % 2, uRim: .3 + .5 * (S.high || 0) + .2 * (S.hatP || 0), uSpec: .55, uFlash: je.fl }); },
+    cxGyroid(T, a) { const W = Math.min(T.w, 1920), H = Math.round(W * T.h / T.w);
+      if (cvG.width !== W || cvG.height !== H) { cvG.width = W; cvG.height = H; }
+      const sc = Math.min(W / 480, H / 216); gG.setTransform(1, 0, 0, 1, 0, 0); gG.globalAlpha = 1; gG.globalCompositeOperation = "source-over"; gG.fillStyle = "#030304"; gG.fillRect(0, 0, W, H);
+      gG.setTransform(sc, 0, 0, sc, (W - 480 * sc) / 2, (H - 216 * sc) / 2); gy.bind(gG, a.v, a.S); gG.save(); gy.scenes.gyroid(a.P, a.hy, a.now, a.b); gG.restore();
+      gx.upload(texG, cvG); gx.pass(pC, T, { tC: texG }); },
     cxPlate(T, a) { const S = a.S, bt = Math.floor(S.beat), W = Math.min(T.w, 1920), H = Math.round(W * T.h / T.w);
       if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
       if (!pl || pl.v !== a.v) { const R = rnd(a.v * 331 + 9); pl = { v: a.v, R, look: a.v % 2, b0: S.beat, draw: 0, ex: 1, pop: new Array(8).fill(0), call: new Array(8).fill(0), flash: new Array(8).fill(0), lb: bt, spin: 0, hatI: -1, rev: a.v, stains: [0, 1, 2, 3].map(() => [R(), R(), .2 + R() * .4]) }; }
@@ -192,7 +249,7 @@ export function ConvexLive(gx) {
       plateDraw(g2, W, H, pl, a);
       gx.upload(tex, cv); gx.pass(pC, T, { tC: tex }); },
   };
-  const need = { cxFerro: [pF, ...F.progs], cxWater: [pW], cxPlate: [pC] };
+  const need = { cxFerro: [pF, ...F.progs], cxJelly: [pJ], cxPlate: [pC], cxGyroid: [pC] };
   const ok = n => (need[n] || progs).every(p => p.done && p.ok);
   return { progs, ok, clips };
 }
