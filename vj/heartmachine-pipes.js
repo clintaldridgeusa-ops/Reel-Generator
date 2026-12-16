@@ -74,10 +74,11 @@ function Maze(seed) {
     const canStraight = opts.includes(r.d); let nd = r.d;
     if (!canStraight || (r.straight >= 1 && rnd() < .28 + turnBias + r.straight * .12)) { const turns = opts.filter(d => d !== r.d); nd = turns.length ? turns[rnd() * turns.length | 0] : r.d; }
     const turned = nd !== r.d, p0 = W(r.c), nc = [r.c[0] + nd[0], r.c[1] + nd[1], r.c[2] + nd[2]], p1 = W(nc);
-    if (turned) { inst.push({ a: [...p0, R], b: [...r.d, RAD], c: [...nd, 1], d: [r.kind, t, dur * .35, r.id] }); r.straight = 0; }   // elbow at the corner
+    if (turned) { if (r.last) r.last.a[3] = Math.max(.02, r.last.a[3] - R);   /* the run into a corner stops where the elbow starts (it used to poke out past the bend as a stub) */
+      inst.push({ a: [...p0, R], b: [...r.d, RAD], c: [...nd, 1], d: [r.kind, t, dur * .35, r.id] }); r.straight = 0; }   // elbow at the corner
     else r.straight++;
     const sa = turned ? R : 0, a = p0.map((v, i) => v + nd[i] * sa);   // straight run from the elbow's end to the next cell centre
-    inst.push({ a: [...a, 1 - sa], b: [...nd, RAD], c: [0, 0, 0, 0], d: [r.kind, t + (turned ? dur * .35 : 0), dur * (turned ? .65 : 1), r.id] });
+    const seg = { a: [...a, 1 - sa], b: [...nd, RAD], c: [0, 0, 0, 0], d: [r.kind, t + (turned ? dur * .35 : 0), dur * (turned ? .65 : 1), r.id] }; inst.push(seg); r.last = seg;
     if (!turned && r.straight % 2 === 0) { const m = p0.map((v, i) => v + nd[i] * .45); inst.push({ a: [...m, .07], b: [...nd, RAD * 1.5], c: [0, 0, 0, 0], d: [3, t + dur * .5, .08, r.id] }); }   // flanged collar
     r.d = nd; r.c = nc; occ.add(key(...nc)); }
   return { runs, inst, start, step, get full() { return occ.size > NX * NY * NZ * .42 || inst.length > 900; }, get newest() { return nRun - 1; } };

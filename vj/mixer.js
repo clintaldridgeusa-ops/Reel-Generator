@@ -26,6 +26,7 @@ float lum(vec3 c){ return dot(c,vec3(.299,.587,.114)); }
 vec3 trans(vec2 uv){
   float k=uK, E=k<.5?2.*k*k:1.-pow(-2.*k+2.,2.)/2., asp=uRes.x/uRes.y; vec2 p=(uv-.5)*vec2(asp,1.);
   if(k>=1.) return B(uv);
+  if(k<=0.) return A(uv);   /* no transition running: the last kind must not keep drawing (dissolve left 6% black blocks with A==B) */
   if(uKind==0) return mix(A(uv),B(uv),E);                                                          // fade
   if(uKind==1){ float h=h21(floor(uv*vec2(20.,9.))+uSeed); vec3 a=A(uv), b=B(uv);                 // dissolve: wall-sized blocks, edges flash difference
     return h<E ? b : h<E+.06 ? abs(a-b) : a; }

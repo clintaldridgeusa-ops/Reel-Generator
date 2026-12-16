@@ -156,24 +156,25 @@ float gyr(vec3 p){ return dot(sin(p),cos(p.yzx)); }
 float growR(){ return .5+uHy*.4+.45*exp(-uDr*1.2); }
 vec2 map(vec3 p){ vec3 q=p-vec3(0.,1.15,0.); q.xz=rot(uRot)*q.xz;
   float env2=length(q*vec3(.75,1.,1.6))-growR();                      // a wide, flat envelope like a moth's wings
-  float web=abs(gyr(q*6.+vec3(0.,uV*.1,0.)))/6.-.016-.01*uB;           // thin bone web
+  float web=abs(gyr(q*6.+vec3(0.,uV*.1,0.)))/6.-.016-.01*uB-.007*uP*uHy;   // thin bone web; the kick swells it
   float bone=max(web,env2); bone=max(bone,-(length(q)-.16));             // clear the chip
   vec2 r=vec2(bone,1.);
-  r=opU(r,vec2(sdRBox(q,vec3(.11,.11,.025),.01),2.));                   // the chip in the middle
-  float sh=1e3; for(int i=0;i<5;i++){ float a=float(i)*1.256+.3; vec3 b=vec3(cos(a)*.55,.15+float(i)*.06,sin(a)*.1); vec3 t=b+vec3(cos(a)*.35,.55,0.)*(.6+.4*uHy);
-    sh=min(sh,sdCap(q,b,t,.012)); vec3 cq=q-t; sh=min(sh,max(length(cq*vec3(1.,2.4,1.))-.11,-cq.y)); }   // stalks and caps
-  r=opU(r,vec2(sh,3.));
+  r=opU(r,vec2(length(q)-.085-.02*uP*uHy,2.));                          // a red-hot core in the middle; its light comes out through every hole
   r=opU(r,vec2(p.y,9.)); return r; }
 vec3 shade(vec3 p, vec3 rd, float m){ vec3 n=calcN(p,.0012); float c=max(dot(-rd,n),0.); float ao=calcAO(p,n,.03);
   if(m==1.){ vec3 key=normalize(vec3(-.3,1.,.6)); float dif=.3+.7*sat(dot(n,key)*.6+.4);   // pearl: soft wrapped light, an iridescent sheen that shifts with the view angle, one broad soft highlight
     vec3 iri=.5+.5*cos(6.2832*(vec3(0.,.33,.67)+(1.-c)*1.15+n.y*.18+uV*.02));
     vec3 base=mix(vec3(.86,.84,.8),iri*vec3(1.,.95,.98),.22+.4*pow(1.-c,1.5));
-    vec3 col=base*dif*ao*.55+vec3(1.,.97,.95)*pow(sat(dot(reflect(rd,n),key)),18.)*.22*ao+env(reflect(rd,n))*.035*ao;
-    col+=vec3(1.,.85,.9)*pow(1.-c,4.)*.12*ao; col+=uAcc*pow(1.-c,3.)*.12*uP*uHy; return col; }
+    base*=.93+.07*sin(length(p-vec3(0.,1.15,0.))*150.+gyr(p*24.)*2.);   // nacre growth lines
+    vec3 Rf=reflect(rd,n); float w=sin(16.*Rf.x+5.*sin(8.*Rf.y+uV*.7)+uV*1.3+3.*uB), pat=smoothstep(.45,.95,w)*smoothstep(-.3,.5,Rf.y);   // the light boards around it run a moving marbled pattern; it slides across the pearl
+    vec3 col=base*dif*ao*.36+vec3(1.,.97,.95)*pow(sat(dot(Rf,key)),18.)*.2*ao+mix(vec3(1.,.93,.95),RED,.78+.2*sin(uV*.3))*pat*(.45+.5*uP*uHy)*ao;
+    col+=vec3(1.,.85,.9)*pow(1.-c,4.)*.12*ao; col+=uAcc*pow(1.-c,3.)*.12*uP*uHy;
+    vec3 lc=vec3(0.,1.15,0.)-p; float ld=length(lc); float core=(1.2+3.*uP*uHy+uB*.8+5.*exp(-uDr*1.5))/(1.+ld*ld*14.);   // the core lights the lattice from inside: hot red on faces that see it, glowing through the thin web
+    col+=RED*core*(sat(dot(n,lc/ld))*1.4+.35)*(.6+.4*ao); return col; }
   if(m==3.){ vec3 col=metal(rd,n,c,vec3(.95,.94,.92),.5)*ao+vec3(.09,.085,.08)*(.3+max(dot(n,normalize(vec3(-.3,1.,.6))),0.))*ao; col+=uAcc*pow(1.-c,3.)*.5*(.3+uP*uHy); return col; }
-  if(m==2.){ vec3 col=vec3(.005)+env(reflect(rd,n))*.15; col+=uAcc*(uP*uHy*2.+3.*exp(-uDr*2.))*smoothstep(.05,.0,length((p-vec3(0.,1.15,0.)).xy)-.03); return col; }
+  if(m==2.){ return RED*(3.+6.*uP*uHy+uB*3.+12.*exp(-uDr*1.5)); }
   return vec3(0.); }
-vec3 floorGlow(vec3 p){ return uAcc*.04*exp(-length(p.xz)*1.2); }
+vec3 floorGlow(vec3 p){ return RED*(.03+.08*uP*uHy)*exp(-length(p.xz)*1.4); }
 vec3 post(vec3 col, vec3 ro, vec3 rd, float tHit, vec2 uv){ return col; }
 ` + MAIN(12, 150, .03, .6);
 
@@ -255,7 +256,7 @@ export function HeartMachineChrome(gx, skip = []) {
     hmSigilChip(T, a) { const t = a.now * .08;
       rm(pChip, T, a, { ...common(T, a), ...cam(add([Math.sin(t) * 1.2, 2.1 - a.hy * .3, 1.4 + Math.cos(t) * .3], shake(a, .6)), [0, 0, 0], 1.45, Math.sin(a.now * .1) * .08) }); },
     hmBone(T, a) { if (a.now - boneLast > .6) boneT0 = a.now; boneLast = a.now;   // each time it comes up: a slow push from the full form into the lattice, like the heart dive
-      const u = Math.min(1, (a.now - boneT0) / 22), e = u * u * (3 - 2 * u), z = 4.2 - 3.35 * e - a.hy * .2 * (1 - e), x = Math.sin(a.now * .11) * .25 * e;
+      const u = Math.min(1, (a.now - boneT0) / 11), e = u * u * (3 - 2 * u), z = 4.2 - 3.35 * e - a.hy * .2 * (1 - e), x = Math.sin(a.now * .11) * .25 * e;
       rm(pBone, T, a, { ...common(T, a, { uRot: Math.sin(a.now * .15) * .5 * (1 - .6 * e) }), ...cam(add([x, 1.3 - .12 * e, z], shake(a, .8 * (1 - .7 * e))), [x * .3, 1.15, 0], 1.6 - .25 * e) }); },
     hmBillet(T, a) { const d = a.S.drop < 900 ? a.S.drop : 99, ex = Math.min(1.4, a.b * .45 + a.P * .12 * a.hy + (d < 4 ? Math.exp(-d * .8) * .9 : 0));
       rm(pBillet, T, a, { ...common(T, a, { uRot: -.4 + Math.sin(a.now * .12) * .25, uX: ex }), ...cam(add([.9, 1.05, 3.3], shake(a, .7)), [.2, .75, 0], 1.6) }); },

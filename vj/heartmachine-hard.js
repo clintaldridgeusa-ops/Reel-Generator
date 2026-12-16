@@ -2,6 +2,7 @@
 // everything printed and beaten up: halftone, woodcut, ink splatter, embossed metal, scratched vinyl, plus a live laser figure.
 // All drawn here from scratch; the refs set the mood only (no logos, no label text, no copied figures).
 // Same contract as vj/heartmachine-clips.js: scenes(P, hy, now, b) draw on a 480x216 2D context bound by bind().
+const HV = typeof document === "undefined" ? null : Object.assign(document.createElement("video"), { src: "assets/video/hm_heart2.mp4", muted: true, loop: true, playsInline: true, preload: "auto" });   /* the glass-box heart film, behind the octopus doors */
 const HEART = (() => { const ld = n => { const i = new Image(); i.src = `assets/img/hm_heart_${n}.png`; return i; }; return typeof Image === "undefined" ? { rest: {}, beat: {} } : { rest: ld("rest"), beat: ld("beat") }; })();
 export function HeartMachineHard() {
   const W = 480, H = 216; let g = null, v = 1; const L = { beat: 0, phase: 0, bass: 0, drop: 999, hype: 0, sect: "" };
@@ -178,26 +179,39 @@ export function HeartMachineHard() {
     g.fillStyle = "#1a1a1a"; g.beginPath(); g.ellipse(cx, cy + s * .02, s * .2, s * .14, 0, 0, 7); g.fill(); g.strokeStyle = "#e0e0e0"; g.lineWidth = s * .04; g.stroke(); g.fillStyle = "#e0e0e0"; g.beginPath(); g.arc(cx, cy + s * .02, s * .07, 0, 7); g.fill(); }
   function hmDoors(P, hy, now, b) {
     const ex = L.drop < 900 ? L.drop : 99, open = (ex < 1.2 ? 1 - (1 - ex / 1.2) ** 3 : ex < 7 ? 1 : ex < 9 ? 1 - (ex - 7) / 2 : 0) * .85 + (L.sect === "peak" ? .1 : 0) + kickPop() * .02 * hy + b * .02;
-    const gap = Math.min(1, open) * W * .36, A = acc();
-    // behind the doors: red light and the heart, beating
-    const rg = g.createRadialGradient(W / 2, H / 2, 10, W / 2, H / 2, 200); rg.addColorStop(0, "#ff3a20"); rg.addColorStop(.35, "#8a0c06"); rg.addColorStop(1, "#140202"); g.fillStyle = rg; g.fillRect(0, 0, W, H);
-    const bt = 1 + kickPop() * .1, hh = 176 * bt, hw = hh * HEART.rest.width / (HEART.rest.height || 1);   /* the real heart (anatomical render, same model as the glass box), brightening on the kick */
-    if (HEART.rest.complete && HEART.rest.naturalWidth) { g.drawImage(HEART.rest, W / 2 - hw / 2, H / 2 - hh / 2 + 6, hw, hh); g.globalAlpha = Math.min(1, kickPop() * 1.2 + b * .3); g.drawImage(HEART.beat, W / 2 - hw / 2, H / 2 - hh / 2 + 6, hw, hh); g.globalAlpha = 1; }
-    g.strokeStyle = "rgba(255,200,180,.5)"; g.lineWidth = 1; for (let k = 0; k < 20; k++) { const a = k / 20 * Math.PI * 2 + now * .2; g.beginPath(); g.moveTo(W / 2 + Math.cos(a) * 80, H / 2 + Math.sin(a) * 80); g.lineTo(W / 2 + Math.cos(a) * (120 + kickPop() * 60), H / 2 + Math.sin(a) * (120 + kickPop() * 60)); g.stroke(); }
-    for (const sd of [-1, 1]) { g.save(); const x0 = sd < 0 ? -gap : W / 2 + gap; g.beginPath(); g.rect(x0, 0, W / 2, H); g.clip(); g.translate(sd < 0 ? -gap : gap, 0);
-      g.fillStyle = "#0d0d0e"; g.fillRect(0, 0, W, H); const sh = g.createLinearGradient(0, 0, W, H); sh.addColorStop(0, "rgba(255,255,255,.05)"); sh.addColorStop(1, "rgba(0,0,0,.3)"); g.fillStyle = sh; g.fillRect(0, 0, W, H);
-      const cx = W / 2, cy = H / 2;
-      emb(() => { g.beginPath(); g.rect(6, 6, W / 2 - 12, H - 12); g.rect(W / 2 + 6, 6, W / 2 - 12, H - 12); }, 2);
-      for (const r of [96, 86, 78]) emb(() => { g.beginPath(); g.arc(cx, cy, r, 0, 7); }, r === 96 ? 2.5 : 1.2);
-      g.setLineDash([2, 3]); emb(() => { g.beginPath(); g.arc(cx, cy, 70, 0, 7); }, .8); g.setLineDash([]);
-      for (let k = 0; k < 36; k++) { const a = k / 36 * Math.PI * 2; if (Math.abs(Math.sin(a)) > .75) continue; emb(() => { g.beginPath(); g.moveTo(cx + Math.cos(a) * 100, cy + Math.sin(a) * 100); g.lineTo(cx + Math.cos(a) * 124, cy + Math.sin(a) * 124); }, 1.4); }
-      for (const s2 of [-1, 1]) for (const t of [-1, 1]) emb(() => { g.beginPath(); const x = cx + s2 * 186; g.moveTo(x, cy + t * 10); g.bezierCurveTo(x + s2 * 30, cy + t * 40, x - s2 * 30, cy + t * 70, x + s2 * 10, cy + t * 96); g.moveTo(x - s2 * 6, cy + t * 14); g.bezierCurveTo(x + s2 * 22, cy + t * 44, x - s2 * 36, cy + t * 72, x + s2 * 2, cy + t * 98); }, 1.2);
-      for (const s2 of [-1, 1]) { const x = cx + s2 * 214; g.fillStyle = "#6a6a6a"; g.beginPath(); g.ellipse(x, cy, 7, 5, 0, 0, 7); g.fill(); emb(() => { g.beginPath(); g.moveTo(x - 12, cy - 8); g.lineTo(x + 12, cy + 8); g.moveTo(x - 12, cy + 8); g.lineTo(x + 12, cy - 8); }, .8); }
-      g.fillStyle = "#4a4a4a"; for (let k = 0; k < 16; k++) { g.beginPath(); g.arc(10 + k * 30.6, 10, 1.4, 0, 7); g.arc(10 + k * 30.6, H - 10, 1.4, 0, 7); g.fill(); }
-      octo(cx, cy + 6, 40, now, b);
-      g.fillStyle = sd < 0 ? "rgba(0,0,0,.5)" : "rgba(255,255,255,.04)"; g.fillRect(W / 2 - 3, 0, 6, H);
+    const gap = Math.min(1, open) * W * .36, A = acc(), kp = kickPop();
+    // behind the doors: the glass-box heart itself (the Cycles film, playing live), pushed in a little on every kick
+    g.fillStyle = "#050101"; g.fillRect(0, 0, W, H);
+    if (gap > 1) { if (HV && HV.paused) HV.play().catch(() => {});
+      if (HV && HV.readyState >= 2) { const z = 1.04 + kp * .05 * (.5 + hy); g.drawImage(HV, W / 2 - W * z / 2, H / 2 - H * z / 2, W * z, H * z); }
+      // aggressive light: jagged bolts that crack out of the seam on the kick, re-drawn every beat
+      const R = rng((L.beat | 0) * 13 + 7), n = 7 + (hy * 6 | 0); g.save(); g.globalCompositeOperation = "lighter"; g.lineJoin = "miter";
+      for (let k = 0; k < n; k++) { const sd = k % 2 ? 1 : -1, y0 = H * (.12 + R() * .76); let x = W / 2 + sd * (gap - 2), y = y0; const len = (40 + R() * 90) * (.35 + kp * .9 + b * .4);
+        g.beginPath(); g.moveTo(x, y); for (let q = 0; q < 6; q++) { x += sd * len / 6; y += (R() - .5) * 22; g.lineTo(x, y); }
+        g.strokeStyle = `rgba(255,40,20,${.35 + kp * .5})`; g.lineWidth = 3.2; g.stroke(); g.strokeStyle = `rgba(255,230,210,${.25 + kp * .65})`; g.lineWidth = 1; g.stroke(); }
       g.restore(); }
-    g.fillStyle = A; g.globalAlpha = .07 + .15 * kickPop() * hy; g.fillRect(W / 2 - gap - 2, 0, gap * 2 + 4, H); g.globalAlpha = 1; grit(80, .05); }
+    else if (HV && !HV.paused) HV.pause();
+    for (const sd of [-1, 1]) { g.save(); const x0 = sd < 0 ? -gap : W / 2 + gap; g.beginPath(); g.rect(x0, 0, W / 2, H); g.clip(); g.translate(sd < 0 ? -gap : gap, 0);
+      // machined steel: dark base, vertical brushing, a soft top light
+      const base = g.createLinearGradient(0, 0, 0, H); base.addColorStop(0, "#26272b"); base.addColorStop(.45, "#121316"); base.addColorStop(1, "#08080a"); g.fillStyle = base; g.fillRect(0, 0, W, H);
+      const Rb = rng(9 + (sd > 0 ? 1 : 0)); g.globalAlpha = .06; for (let k = 0; k < 140; k++) { g.fillStyle = Rb() < .5 ? "#fff" : "#000"; g.fillRect(Rb() * W, 0, .6, H); } g.globalAlpha = 1;
+      const cx = W / 2, cy = H / 2;
+      // panel frames: a deep outer bevel and an inner raised plate per leaf
+      for (const [x, w] of [[4, W / 2 - 8], [W / 2 + 4, W / 2 - 8]]) { g.lineWidth = 2; g.strokeStyle = "#000"; g.strokeRect(x + 1, 5, w, H - 10); g.strokeStyle = "#5c5e64"; g.strokeRect(x, 4, w, H - 10);
+        g.lineWidth = 1; g.strokeStyle = "#2c2d31"; g.strokeRect(x + 9, 13, w - 18, H - 26); g.strokeStyle = "#7a7c83"; g.beginPath(); g.moveTo(x + 9, H - 13); g.lineTo(x + 9, 13); g.lineTo(x + w - 9, 13); g.stroke();
+        g.fillStyle = "#3a3b40"; for (let k = 0; k < 14; k++) for (const yy of [8.5, H - 8.5]) { const rx = x + 8 + k * (w - 16) / 13; g.beginPath(); g.arc(rx, yy, 1.5, 0, 7); g.fill(); g.fillStyle = "#9a9ca3"; g.beginPath(); g.arc(rx - .4, yy - .4, .6, 0, 7); g.fill(); g.fillStyle = "#3a3b40"; } }
+      // the seal: concentric machined rings with a tick scale, a red status ring that pulses with the kick
+      for (const [r, w, c] of [[100, 3, "#6d6f76"], [94, 1, "#1c1d20"], [88, 1.4, "#8b8d94"], [72, 1, "#55575e"]]) { g.lineWidth = w; g.strokeStyle = c; g.beginPath(); g.arc(cx, cy, r, 0, 7); g.stroke(); }
+      g.strokeStyle = `rgba(232,28,28,${.35 + kp * .6 * (.4 + hy)})`; g.lineWidth = 1.6; g.beginPath(); g.arc(cx, cy, 80, 0, 7); g.stroke();
+      g.strokeStyle = "#6d6f76"; g.lineWidth = .8; for (let k = 0; k < 72; k++) { const a = k / 72 * Math.PI * 2, l = k % 6 ? 4 : 9; g.beginPath(); g.moveTo(cx + Math.cos(a) * 102, cy + Math.sin(a) * 102); g.lineTo(cx + Math.cos(a) * (102 + l), cy + Math.sin(a) * (102 + l)); g.stroke(); }
+      // locking dogs: four bolted clamps on the seal
+      for (let k = 0; k < 4; k++) { const a = k / 4 * Math.PI * 2 + Math.PI / 4; g.save(); g.translate(cx + Math.cos(a) * 112, cy + Math.sin(a) * 112); g.rotate(a);
+        g.fillStyle = "#2a2b2f"; g.fillRect(-10, -6, 20, 12); g.strokeStyle = "#8b8d94"; g.lineWidth = .8; g.strokeRect(-10, -6, 20, 12); g.fillStyle = "#9a9ca3"; g.beginPath(); g.arc(-5, 0, 2, 0, 7); g.arc(5, 0, 2, 0, 7); g.fill(); g.restore(); }
+      octo(cx, cy + 6, 40, now, b);
+      // seam edge strips (steel lip on each leaf)
+      g.fillStyle = "#5c5e64"; g.fillRect(W / 2 - 2.5, 0, 1.2, H); g.fillStyle = "#000"; g.fillRect(W / 2 - 1.3, 0, 2.6, H); g.fillStyle = "#8b8d94"; g.fillRect(W / 2 + 1.3, 0, 1.2, H);
+      g.restore(); }
+    g.fillStyle = A; g.globalAlpha = .06 + .14 * kp * hy; g.fillRect(W / 2 - gap - 2, 0, gap * 2 + 4, H); g.globalAlpha = 1; }
 
   /* ---------- 7. WHITE LABEL: a test pressing spinning under the needle; backspins into the drop, crawls in the breaks ---------- */
   let spin = 0, lastNow = 0;
