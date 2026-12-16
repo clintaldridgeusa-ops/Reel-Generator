@@ -66,7 +66,7 @@ void main(){ float asp=uRes.x/uRes.y; vec2 q=(vUv-.5)*vec2(asp,1.);
     if(hit<.5&&t<=tMax&&sg*rd.y<0.){ hit=1.; t=-ro.y/rd.y; }
     if(hit>.5&&t>tp){ float a=tp,b=t; for(int i=0;i<5;i++){ float m=(a+b)*.5; vec3 pm=ro+rd*m; if(sg*(pm.y-H(pm.xz,LOD(m)))>0.) a=m; else b=m; } t=b; } }
   float tb=ball(ro,rd);
-  vec3 milk=vec3(.80,.76,.68), deep=mix(vec3(.022,.008,.05),vec3(.035,.026,.03),uMilk);
+  vec3 milk=vec3(.80,.76,.68), deep=mix(vec3(.045,.016,.09),vec3(.05,.04,.045),uMilk);
   vec3 c;
   if(tb>0.&&(hit<.5||tb<t)){ c=ballCol(ro+rd*tb,rd); if(sg<0.) c=mix(c*vec3(.7,.6,1.),deep,1.-exp(-tb*.18)); }
   else if(hit>.5){ vec3 p=ro+rd*t; vec3 n=nrm(p.xz,t); float l=LOD(t);
@@ -88,7 +88,7 @@ void main(){ float asp=uRes.x/uRes.y; vec2 q=(vUv-.5)*vec2(asp,1.);
       float fr=.02+.98*pow(1.-ci,5.);
       vec3 under=deep*(.6+.4*exp(-t*.1));
       if(dot(tr,tr)<.5){ c=under*.8+env(normalize(reflect(rd,nn)*vec3(1.,-1.,1.)))*.02; }
-      else { vec3 sky=env(tr)*1.5+vec3(.05,.045,.04)*smoothstep(.3,1.,tr.y); float tbb=ball(p,tr); if(tbb>0.) sky=ballCol(p+tr*tbb,tr);
+      else { vec3 sky=env(tr)*2.2+vec3(.5,.42,.36)*smoothstep(.55,1.,tr.y)+vec3(1.,.5,.15)*.12*smoothstep(.2,.6,tr.y);   /* a bright window overhead so the dip reads */ float tbb=ball(p,tr); if(tbb>0.) sky=ballCol(p+tr*tbb,tr);
         if(uMilk>.5) sky=milk*(.25+.5*dot(sky,vec3(.3)))*vec3(1.,.9,.8);
         c=sky*(1.-fr)+under*fr;
         float edge=smoothstep(.0,.08,dot(tr,tr)-.5)*smoothstep(.35,.0,ci); c+=vec3(.55,.3,1.)*edge*.25*(1.-uMilk); }
@@ -146,10 +146,10 @@ export function ConvexPlane(gx) {
       // camera: orbit 360° in ~32 beats (faster with hype), low glide, a dip through the surface every 32 beats, plunge on the drop
       const spd = 6.283 / (32 * 60 / bpm) * (.55 + .7 * hy);
       [st.thV] = spr(st.thV, 0, spd, .15, 1, dt); st.th += st.thV * dt * st.dir;
-      const cyc = ((S.beat + st.ph) % 32 + 32) % 32, dip = window.CX_PDIP ?? (cyc > 19 && cyc < 27), dropU = S.drop < 5;
+      const cyc = ((S.beat + st.ph) % 64 + 64) % 64, dip = window.CX_PDIP ?? (cyc > 40 && cyc < 47), dropU = S.drop < 5;
       st.under = dip || dropU ? 1 : 0;
       const yT = dropU ? -2.6 : dip ? -2.3 + .3 * n1(t * .2, 3) : .55 + .35 * (.5 + .5 * n1(t * .09, 1)) + .4 * hy * (.5 + .5 * n1(t * .13, 7));
-      [st.y, st.yV] = spr(st.y, st.yV, yT, .22, .75, dt);
+      [st.y, st.yV] = spr(st.y, st.yV, yT, Math.abs(st.y) < .9 ? .5 : .22, .8, dt);   /* cross the surface fast: the in-between frames are a grey smear */
       [st.rad, st.radV] = spr(st.rad, st.radV, 5.2 + 2.2 * n1(t * .05 * (1 + hy), 5) + (dropU ? 1.5 : 0), .1, .9, dt);
       const wob = .4 * (.5 + hy), cx = Math.cos(st.th) * st.rad + wob * n1(t * .3, 11), cz = Math.sin(st.th) * st.rad + wob * n1(t * .27, 17);
       st.lu += ((st.y < .05 ? 1 : 0) - st.lu) * (1 - Math.exp(-dt * 1.2));
