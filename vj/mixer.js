@@ -212,7 +212,7 @@ export function createMixer(E, set, opt = {}) {
         if (useIt) { vj.forceNext = pick(pd); vj.saveFavs = false; go(t, S, false, "fade", Math.min(1, (toDrop - 2) * 60 / (S.bpm || 120))); vj.lastCut = S.beat; vj.at = S.beat + 16; } }
       if (vj.nxt && set.preDrop && set.preDrop.includes(vj.nxt) && dropSoon) {}
       else if (squeeze) { go(t, S, false, null, Math.min(1.2, (toDrop - 2) * 60 / (S.bpm || 120))); vj.lastCut = S.beat; vj.at = S.beat + 16; }
-      else if (S.beat >= vj.at && !vj.nxt && !dropSoon) { vj.lastCut = S.beat; go(t, S, vj.sect === "peak" && rnd() < .5); vj.at = nextAt(S.beat, pick(X.gaps)); vj.fxAt = nextAt(S.beat, 16); }
+      else if (S.beat >= vj.at && !vj.nxt && !dropSoon) { vj.lastCut = S.beat; go(t, S, vj.sect === "peak" && rnd() < .5); vj.at = nextAt(S.beat, pick((set.gaps && set.gaps[vj.sect]) || X.gaps)); vj.fxAt = nextAt(S.beat, 16); }
       else if (S.beat >= vj.fxAt) { if (rnd() < .5 || held >= 24) fxRoll(X, vj.cur); vj.fxAt = nextAt(S.beat, held >= 24 ? 8 : 16); }
       if (vj.over) { const a = lumOf(vj.cur, vj.cv), o = lumOf(vj.over, vj.ov); if (a > .55 && o > .55) vj.over = null; }   // two pale layers stacked = mush
       if (noMirror.includes(vj.cur) || (vj.nxt && noMirror.includes(vj.nxt)) || (vj.over && noMirror.includes(vj.over))) vj.kal = 0;
