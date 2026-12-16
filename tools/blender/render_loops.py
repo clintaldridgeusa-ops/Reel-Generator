@@ -304,6 +304,7 @@ def hm_dive():   # 16-beat one-shot: from the glass-box framing, push in through
     render("hm_dive", n)
 
 
+DC = Vector((0, -.47, .58))   # woofer cone centre (dust spray origin)
 def spk_scene(lens, cam_at):
     import hero3, random; from mathutils import Vector
     hero3.hspk(); materials(); studio(); n_drop = None
@@ -320,14 +321,14 @@ def spk_scene(lens, cam_at):
         o = bpy.data.objects.new(f"beam{k}", L); bpy.context.collection.objects.link(o); o.location = (x, 5.8, 1.9); beams.append(o)
         t = bpy.data.objects.new(f"beamT{k}", None); bpy.context.collection.objects.link(t); t.location = (x * 1.3, -3, 1.0); c = o.constraints.new("TRACK_TO"); c.target = t; c.track_axis = "TRACK_NEGATIVE_Z"; c.up_axis = "UP_Y"; o["tgt"] = t.name
     # dust: motes resting on the woofer face; three groups jump off it on every beat by different amounts
-    rnd = random.Random(3); groups = [bpy.data.objects.new(f"dustg{g}", None) for g in range(3)]
-    for g in groups: bpy.context.collection.objects.link(g); g.location = (0, 0, 0)
-    dm = bpy.data.materials.new("dust"); dm.use_nodes = True; setp(bsdf(dm), Base=(.5, .48, .45, 1), Rough=.6, Emis=(1, .9, .8, 1), EmisS=.12)
-    bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=1, radius=.006); proto = bpy.context.active_object; proto.data.materials.append(dm); proto.hide_render = True
-    for i in range(180):
+    rnd = random.Random(3); groups = [bpy.data.objects.new(f"dustg{g}", None) for g in range(6)]   # groups sit at the cone centre: scaling one sprays its motes outward
+    for g in groups: bpy.context.collection.objects.link(g); g.location = DC
+    dm = bpy.data.materials.new("dust"); dm.use_nodes = True; setp(bsdf(dm), Base=(.5, .48, .45, 1), Rough=.6, Emis=(1, .9, .8, 1), EmisS=.7)
+    bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=2, radius=.0065); proto = bpy.context.active_object; bpy.ops.object.shade_smooth(); proto.data.materials.append(dm); proto.hide_render = True
+    for i in range(480):
         r = .4 * math.sqrt(rnd.random()) * .95; a = rnd.random() * math.tau; c = Vector((math.cos(a) * r, -.47 - .26 * (1 - r / .4) * .9 + .26 * (r / .4) * 0, .58 + math.sin(a) * r))
         c.y = -.47 + .24 * (1 - r / .4) - .02   # sits on the cone (deeper toward the centre)
-        m = bpy.data.objects.new(f"dust{i}", proto.data); bpy.context.collection.objects.link(m); m.location = c; m.parent = groups[i % 3]; sc = .6 + rnd.random() * 1.2; m.scale = (sc, sc, sc)
+        m = bpy.data.objects.new(f"dust{i}", proto.data); bpy.context.collection.objects.link(m); m.location = c - DC; m.parent = groups[i % 6]; sc = .5 + rnd.random() * 1.6; m.scale = (sc, sc, sc)
     F = bpy.data.lights.new("coneFill", "AREA"); F.energy = 60; F.size = .6; F.color = (1, .92, .85); fo = bpy.data.objects.new("coneFill", F); bpy.context.collection.objects.link(fo); fo.location = (1.4, -2.2, 1.6)
     ft = bpy.data.objects.new("coneFillT", None); bpy.context.collection.objects.link(ft); ft.location = (0, -.5, .58); c = fo.constraints.new("TRACK_TO"); c.target = ft; c.track_axis = "TRACK_NEGATIVE_Z"; c.up_axis = "UP_Y"
     R = bpy.data.lights.new("coneRim", "SPOT"); R.energy = 400; R.spot_size = .5; R.spot_blend = .6; R.color = (1, .08, .03); ro = bpy.data.objects.new("coneRim", R); bpy.context.collection.objects.link(ro); ro.location = (-1.2, -1.4, .2)
@@ -343,7 +344,7 @@ def hm_spk():   # 8-beat loop: the woofer pumps on every kick, dust jumps off th
     def f(fr, b):
         ph = b % 1; k = math.exp(-ph * 7); w.location = r0["hs_w1"] + Vector((0, -.06 * k, 0)); w.keyframe_insert("location", frame=fr)
         for o in (mL, mR): o.location = r0[o.name] + Vector((0, -.02 * math.exp(-((b * 2) % 1) * 8), 0)); o.keyframe_insert("location", frame=fr)
-        for g, gi in zip(groups, range(3)): j = max(0, math.sin(min(1, ph * 1.6) * math.pi)) * (.05 + gi * .05); g.location = (0, -j, j * .3 * (gi - 1)); g.keyframe_insert("location", frame=fr)
+        for gi, g in enumerate(groups): j = max(0, math.sin(min(1, ph * (1.3 + gi * .15)) * math.pi)) * (.1 + gi * .07); g.location = DC + Vector((0, -j * 1.6, j * .25 * ((gi % 3) - 1))); g.scale = (1 + j * 1.8,) * 3; g.keyframe_insert("location", frame=fr); g.keyframe_insert("scale", frame=fr)
         for i, o in enumerate(beams): t = ob(o["tgt"]); x0 = (-2.8, -1.3, 1.3, 2.8)[i]; t.location = (x0 * 1.3 + math.sin(b / 8 * math.tau + i * 1.6) * 1.6, -3, 1.0 + .9 * math.sin(b / 4 * math.tau + i)); t.keyframe_insert("location", frame=fr)
         a = math.tau * (fr - 1) / n; cam.location = (1.6 - .5 * math.sin(a), -5.3 + .3 * math.sin(a), 1.3 + .08 * math.sin(a)); cam.keyframe_insert("location", frame=fr)
     from mathutils import Vector
@@ -357,7 +358,7 @@ def hm_spk_drop():   # 4-beat one-shot: the stack blows apart on the hit (driver
     def f(fr, b):
         out = 1 - math.exp(-b * 7) if b < 3 else (1 - math.exp(-21)) * (1 - ((b - 3) ** 2 * (3 - 2 * (b - 3))))
         for k, o in obs.items(): o.location = rest[k] + Vector(parts[k]) * out + Vector((0, 0, .04 * math.sin(b * 2 + len(k)) * out)); o.keyframe_insert("location", frame=fr)
-        for g, gi in zip(groups, range(3)): j = out * (.4 + gi * .5); g.location = (0, -j, j * .2 * (gi - 1)); g.keyframe_insert("location", frame=fr)
+        for gi, g in enumerate(groups): j = out * (.4 + gi * .3); g.location = DC + Vector((0, -j * 2.2, j * .2 * ((gi % 3) - 1))); g.scale = (min(2.2, 1 + j * 1.2),) * 3; g.keyframe_insert("location", frame=fr); g.keyframe_insert("scale", frame=fr)
         for i, o in enumerate(beams): t = ob(o["tgt"]); t.location = ((i - 1.5) * (1 + 2.5 * out), -3, 1.2 + out * (i % 2 - .5) * 2); t.keyframe_insert("location", frame=fr); o.data.energy = 9000 * (1 + 3 * math.exp(-b * 3)); o.data.keyframe_insert("energy", frame=fr)
     key_beats(n, f); render("hm_spk_drop", n)
 

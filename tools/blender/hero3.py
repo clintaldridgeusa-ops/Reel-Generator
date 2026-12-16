@@ -25,6 +25,14 @@ def woofer(name, c, R, parent, depth=.22):
     fin(dc, "h_anod", mv)
     return mv
 
+def cut(name, size, loc, targets):
+    """hidden box that boolean-subtracts an opening from each target (first in the stack, before the bevel)"""
+    bpy.ops.mesh.primitive_cube_add(size=1, location=loc); c = bpy.context.active_object; c.name = name; c.scale = size; c.hide_render = True; c.hide_viewport = True
+    for o in targets:
+        bo = o.modifiers.new(name, "BOOLEAN"); bo.object = c; bo.operation = "DIFFERENCE"; bo.solver = "EXACT"
+        with bpy.context.temp_override(object=o): bpy.ops.object.modifier_move_to_index(modifier=name, index=0)
+    return c
+
 def horn(name, c, mouth, throat, L, parent, steps=20):
     """rectangular exponential horn, mouth at c facing -y, throat L deep behind it"""
     me = bpy.data.meshes.new(name); bm = bmesh.new(); rings = []
@@ -41,24 +49,27 @@ def hspk():
     reset(); root = empty("hs"); W, D = 1.3, .9
     # ---- sub cabinet: one huge woofer, two ports ----
     sub = empty("hs_sub", (0, 0, 0), root)
-    box("hs_subcab", (W, D, 1.0), (0, 0, .5), "h_tolex", sub, .02)
-    box("hs_subbaf", (W - .08, .02, .92), (0, -D / 2 - .005, .52), "h_anod", sub, .006)
+    sc = box("hs_subcab", (W, D, 1.0), (0, 0, .5), "h_tolex", sub, .02)
+    sb = box("hs_subbaf", (W - .08, .02, .92), (0, -D / 2 - .005, .52), "h_anod", sub, .006)
     woofer("hs_w1", (0, -D / 2 - .02, .58), .4, sub, .26)
-    for sx in (-1, 1): box(f"hs_port{sx}", (.42, .03, .07), (sx * .36, -D / 2 - .01, .1), "h_surround", sub, .01)
+    # two real bass-reflex slot ports: cut through the front, a dark tunnel behind with a lit back wall, a rounded chrome lip
+    for sx in (-1, 1):
+        cut(f"hs_pcut{sx}", (.4, .5, .075), (sx * .33, -D / 2 + .15, .095), (sc, sb))
+        box(f"hs_ptun{sx}", (.4, .36, .075), (sx * .33, -D / 2 + .19, .095), "h_surround", sub, .004).modifiers.new("s", "SOLIDIFY").thickness = -.012
+        box(f"hs_plip{sx}", (.42, .02, .095), (sx * .33, -D / 2 - .012, .095), "h_chrome", sub, .01).modifiers.new("w", "WIREFRAME").thickness = .012
     # ---- top box: big horn between two mids, driver behind ----
     top = empty("hs_top", (0, 0, 1.0), root)
     tc = box("hs_topcab", (W, D, .78), (0, 0, 1.4), "h_tolex", top, .02)
     tb = box("hs_topbaf", (W - .08, .02, .7), (0, -D / 2 - .005, 1.4), "h_anod", top, .006)
-    bpy.ops.mesh.primitive_cube_add(size=1, location=(0, -D / 2 + .1, 1.42)); cut = bpy.context.active_object; cut.name = "hs_cut"; cut.scale = (.575, .4, .355); cut.hide_render = True; cut.hide_viewport = True
-    for o in (tc, tb):   # open the horn mouth through the cabinet front and baffle
-        bo = o.modifiers.new("cut", "BOOLEAN"); bo.object = cut; bo.operation = "DIFFERENCE"; bo.solver = "EXACT"
-        with bpy.context.temp_override(object=o): bpy.ops.object.modifier_move_to_index(modifier="cut", index=0)
-    hn = empty("hs_horn", (0, -D / 2 - .02, 1.42), top); horn("hs_hornf", (0, -D / 2 - .02, 1.42), (.58, .36), (.07, .07), .5, hn)
-    box("hs_hornfr", (.62, .02, .4), (0, -D / 2 - .03, 1.42), "h_alu", hn, .008).modifiers.new("w", "WIREFRAME").thickness = .03
-    cyl("hs_throat", .05, .01, (0, -D / 2 + .47, 1.42), "h_led", hn, (math.pi / 2, 0, 0), verts=32)
-    dr = empty("hs_drv", (0, -D / 2 + .55, 1.42), top)
-    cyl("hs_drvmag", .14, .14, (0, -D / 2 + .58, 1.42), "h_anod", dr, (math.pi / 2, 0, 0), verts=64, bevel=.01); cyl("hs_drvcap", .1, .06, (0, -D / 2 + .68, 1.42), "h_chrome", dr, (math.pi / 2, 0, 0), verts=64, bevel=.01)
-    for sx in (-1, 1): woofer(f"hs_m{'L' if sx < 0 else 'R'}", (sx * .48, -D / 2 - .02, 1.42), .14, top, .09)
+    # layout like a real 3-way top: the horn across the top, two mids side by side under it, breathing room between all of them
+    HZ, MZ = 1.6, 1.19
+    cut("hs_cut", (.515, .4, .255), (0, -D / 2 + .1, HZ), (tc, tb))   # open the horn mouth through the cabinet front and baffle
+    hn = empty("hs_horn", (0, -D / 2 - .02, HZ), top); horn("hs_hornf", (0, -D / 2 - .02, HZ), (.52, .26), (.06, .06), .5, hn)
+    box("hs_hornfr", (.56, .02, .3), (0, -D / 2 - .03, HZ), "h_alu", hn, .008).modifiers.new("w", "WIREFRAME").thickness = .026
+    cyl("hs_throat", .045, .01, (0, -D / 2 + .47, HZ), "h_led", hn, (math.pi / 2, 0, 0), verts=32)
+    dr = empty("hs_drv", (0, -D / 2 + .55, HZ), top)
+    cyl("hs_drvmag", .13, .14, (0, -D / 2 + .58, HZ), "h_anod", dr, (math.pi / 2, 0, 0), verts=64, bevel=.01); cyl("hs_drvcap", .09, .06, (0, -D / 2 + .68, HZ), "h_chrome", dr, (math.pi / 2, 0, 0), verts=64, bevel=.01)
+    for sx in (-1, 1): woofer(f"hs_m{'L' if sx < 0 else 'R'}", (sx * .27, -D / 2 - .02, MZ), .12, top, .08)
     # ---- steel corners, handles, feet ----
     for sx in (-1, 1):
         for sy in (-1, 1):
