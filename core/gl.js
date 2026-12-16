@@ -89,6 +89,7 @@ export class GX {
   // fullscreen pass: prog, target (null = screen), uniforms
   pass(prog, target, u = {}, blend) { if (!prog.ok) return; const gl = this.gl; this.bind(target); gl.bindVertexArray(this.vao);
     if (blend === "add") { gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); }   // accumulate (e.g. multi-pass supersampling)
+    else if (blend === "over") { gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE); }   // premultiplied colour over what is there (keeps the target alpha)
     prog.use({ uRes: target ? [target.w, target.h] : this.screen, ...u }); if (!target && this.vp) { gl.enable(gl.SCISSOR_TEST); gl.scissor(...this.vp); } gl.drawArrays(gl.TRIANGLES, 0, 3); gl.disable(gl.SCISSOR_TEST); gl.disable(gl.BLEND); }
   // attribute-less draw (geometry generated from gl_VertexID): particles, ribbons, instanced shapes
   draw(prog, target, u, mode, count, blend) { if (!prog.ok) return; const gl = this.gl; this.bind(target); gl.bindVertexArray(this.emptyVao);

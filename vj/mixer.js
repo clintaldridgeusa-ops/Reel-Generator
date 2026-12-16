@@ -99,7 +99,10 @@ void main(){ vec2 uv=vUv;
   o=vec4(c,1.); }`, ["hash", "noise"]);
 
 // ---------- pass 2: the FX rack, at screen resolution ----------
-const FX = build(`uniform sampler2D tSrc; uniform vec2 uShake; uniform float uInv; uniform float uRot; uniform float uFx, uZoom, uSplit, uGhost, uGlitch, uGSeed, uHue, uStrobe, uFlash, uDim, uScan, uLines, uDuo, uPost, uGrain; uniform vec3 uDuoA, uDuoB;
+const FX = build(`uniform float uEcg; uniform vec3 uEcgC;
+// heart monitor trace: P wave, QRS spike, T wave per beat; amplitude rides the kick and the hype
+float ecgW(float f){ return .12*exp(-pow((f-.1)/.03,2.))-.18*exp(-pow((f-.2)/.012,2.))+1.*exp(-pow((f-.235)/.014,2.))-.32*exp(-pow((f-.27)/.014,2.))+.22*exp(-pow((f-.48)/.05,2.)); }
+uniform sampler2D tSrc; uniform vec2 uShake; uniform float uInv; uniform float uRot; uniform float uFx, uZoom, uSplit, uGhost, uGlitch, uGSeed, uHue, uStrobe, uFlash, uDim, uScan, uLines, uDuo, uPost, uGrain; uniform vec3 uDuoA, uDuoB;
 vec3 hue(vec3 c, float a){ vec3 y=mat3(.299,.596,.211,.587,-.274,-.523,.114,-.322,.312)*c; float h=atan(y.z,y.y)+a, ch=length(y.yz);
   return mat3(1.,1.,1.,.956,-.272,-1.106,.621,-.647,1.703)*vec3(y.x,ch*cos(h),ch*sin(h)); }
 void main(){ vec2 uv=(vUv-.5)*(1.-uZoom); uv.x*=uRes.x/uRes.y; uv=rot(uRot)*uv; uv.x/=uRes.x/uRes.y; uv+=.5+uShake;
@@ -111,6 +114,11 @@ void main(){ vec2 uv=(vUv-.5)*(1.-uZoom); uv.x*=uRes.x/uRes.y; uv=rot(uRot)*uv; 
   if(uDuo>0.){ float l=dot(c,vec3(.299,.587,.114)); c=mix(c,mix(uDuoA,uDuoB,smoothstep(.15,.85,l)),uDuo); }   // duotone in two of the board's colours
   if(uPost>0.){ c=mix(c,floor(c*4.+.5)/4.,uPost); }                                                           // poster steps
   if(uInv>0.) c=mix(c,1.-c,uInv);                                                                   // bar-line invert (hit boards)
+  if(uEcg>0.){ float span=2., xb=vUv.x*span, head=mod(uBeat.x+uBeat.y,span), age=mod(head-xb,span), amp=.13+.1*uBeat.w;   // sweeps 2 beats per screen width, like a monitor
+    float d=1e3; for(int i=-3;i<=3;i++){ float xx=xb+float(i)*.004; float y=.22+ecgW(fract(xx))*amp; d=min(d,length(vec2(float(i)*.004/span*uRes.x/uRes.y,(vUv.y-y)))); }
+    float ln=exp(-d*d*uRes.y*uRes.y*.25)+exp(-d*uRes.y*.08)*.25, fade=exp(-age*1.6)*step(age,span-.05)+smoothstep(.06,0.,age)*1.5;
+    float bg=1.-smoothstep(.04,.2,dot(c,vec3(.299,.587,.114)));   // drawn on the dark background only, so it sits behind the subject
+    c+=uEcgC*ln*fade*bg*uEcg; }
   c+=uStrobe+uFlash;
   c+=(h21(gl_FragCoord.xy+float(uFrame%97)*7.)-.5)*uGrain;                      // grain
   c*=1.-uScan*step(fract(vUv.y*uLines/3.),.333);                             // the wall is still a screen
@@ -138,6 +146,7 @@ export function createMixer(E, set, opt = {}) {
   const ENG = (set.transAdd || []).concat(set.transOnly || []), eng = {};   /* a forced engine kind with no sim falls back to flow (engOk) */
   if (ENG.includes("wash")) eng.wash = new Fluid(gx, 64, 29, 320, 144);
   if (ENG.includes("rot")) eng.rot = new ReactionDiffusion(gx, 256, 116, { fk: "vec2 fk(vec2 uv){ return vec2(.0545,.062); }", seed: "uniform vec4 uSd[6]; float seedB(vec2 uv){ float s=0.; for(int i=0;i<6;i++){ vec2 d=(uv-uSd[i].xy)*vec2(2.2,1.); s=max(s,step(length(d),uSd[i].z)); } return s; }" });
+  const ecgOn = k => { const L = set.ecg || []; if (!L.length || !vj) return 0; const a = L.includes(vj.cur) ? 1 : 0, b = vj.nxt ? (L.includes(vj.nxt) ? 1 : 0) : a; return a + (b - a) * (vj.nxt ? k : 0); };
   const pSw = ENG.includes("swarm") ? gx.program(SWARM_FS, "vjSwarm", SWARM_VS) : null;
   const engProgs = [...(pSw ? [pSw] : []), ...(eng.wash ? eng.wash.progs : []), ...(eng.rot ? eng.rot.progs : [])], engOk = k => k === "swarm" ? !!(pSw && pSw.done && pSw.ok) : !["wash", "rot"].includes(k) ? true : !!eng[k] && (k === "wash" ? eng.wash.progs : eng.rot.progs).every(p => p.done && p.ok);
   let engT0 = -1, engSd = null, black = null;
@@ -267,7 +276,7 @@ export function createMixer(E, set, opt = {}) {
         if (S.noteIn < .45) { const inh = 1 - S.noteIn / .45; zoomX -= .045 * inh * fxS; hitDim = Math.max(hitDim, .35 * inh); }
         if (S.tease > 0) { const u = 1 - S.tease; zoomX += .05 * S.tease * Math.sin(u * 22) * fxS; rotX += nd * .02 * S.tease * Math.sin(u * 17) * fxS; }
         if (S.snareP > .5) shake = [shake[0] + (rnd() - .5) * .006 * S.snareP * hy * fxS, shake[1]]; }
-      gx.pass(pF, out, { ...c, tSrc: pp.read.tex, uFx: fxS, uZoom: .03 * P * fxS * hy + zoomX, uShake: shake, uInv: invX, uRot: rotX, uSplit: (.0015 + .006 * P * hy) * fxS * dirty, uGhost: P > .7 && hy > .5 ? P * fxS * dirty : 0, uGrain: .11 - .08 * cl,
+      gx.pass(pF, out, { ...c, uEcg: ecgOn(k), uEcgC: [1, .12, .08], tSrc: pp.read.tex, uFx: fxS, uZoom: .03 * P * fxS * hy + zoomX, uShake: shake, uInv: invX, uRot: rotX, uSplit: (.0015 + .006 * P * hy) * fxS * dirty, uGhost: P > .7 && hy > .5 ? P * fxS * dirty : 0, uGrain: .11 - .08 * cl,
         uGlitch: hard ? hy * fxS * dirty : 0, uGSeed: gseed, uHue: vj.hue * fxS * dirty * (.5 + .5 * Math.sin(t * .4)), uStrobe: (P > .9 && hy > .78 && S.beat % 2 === 0 && vj.sect === "peak" && !(lumOf(vj.cur, vj.cv) > .6)) ? .12 * fxS : 0,
         uFlash: Math.max(0, 1 - (t - flashAt) / .35) * ((gpu.clips[vj.cur] || (vj.nxt && gpu.clips[vj.nxt])) ? .18 : 1) * (Math.max(lumOf(vj.cur, vj.cv) || 0, vj.nxt ? lumOf(vj.nxt, vj.nv) || 0 : 0) > .5 ? .1 : .55), uDuo: (vj.duo || 0) * fxS * dirty, uDuoA: vj.duoA || [0, 0, 0], uDuoB: vj.duoB || [1, 1, 1], uPost: (vj.post || 0) * fxS * dirty, uDim: hitDim >= 0 ? hitDim : hy < .5 ? Math.min(vj.sect === "intro" ? .14 : .3, (.5 - hy) * .9) * (opt.dim ?? 1) : 0, uScan: .14 * dirty, uLines: H });
       return out; },

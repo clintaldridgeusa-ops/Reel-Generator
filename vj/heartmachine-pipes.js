@@ -55,8 +55,16 @@ void main(){ vec2 p=vUv-.5; vec3 col;
   col=vec3(.002)+RED*.012*uGlow*exp(-dot(p*vec2(1.,2.2),p*vec2(1.,2.2))*4.); col=aces(col*1.15)*(1.-.35*dot(p,p)*2.); o=vec4(pow(col,vec3(1./2.2))*uW,1.); }`, ["hash", "noise", "sdf", "light"]);
 
 // steam: a stable-fluids layer over the chrome maze; joints vent on snares and hats, the drop blows every joint at once
-const STEAM = build(`uniform sampler2D tDye; uniform float uGlow; void main(){ float d=texture(tDye,vUv).r; d=d/(1.+d);
-  vec3 c=mix(vec3(.9,.92,.95),vec3(1.,.25,.15),.35+.25*smoothstep(.6,0.,vUv.y))*d*(.8+.3*uGlow); o=vec4(c,1.); }`, []);
+const STEAM = build(`uniform sampler2D tDye; uniform float uGlow; void main(){ vec2 px=1./vec2(textureSize(tDye,0));
+  float d=0.; for(int i=0;i<9;i++){ float an=float(i)*2.4, r=sqrt(float(i))*4.6; d+=texture(tDye,vUv+vec2(cos(an),sin(an))*r*px).r; } d/=9.;   /* the sim only gives the envelope: blur away its swirl filaments */
+  d*=smoothstep(1.,.45,vUv.y);                                                                        /* it thins out as it climbs */
+  vec2 q=vUv*vec2(uRes.x/uRes.y,1.); float t=uTime;
+  float w=fbm3(vec3(q*5.+vec2(0.,-t*.5),t*.2),4), f=fbm3(vec3(q*16.+vec2(w*1.6,-t*1.2),t*.5),4);   /* billows + fine wisps, both drifting up */
+  float n=sat(.25+.9*w+.6*f);
+  float a=1.-exp(-d*3.2*n*n);                                                                         /* optical depth: edges fray into noise, cores go milky */
+  vec3 lit=mix(vec3(.55,.58,.64),vec3(.96,.97,1.),sat(f*1.4+.3));                                   /* soft grey-white, a touch cool, lit on its tops */
+  lit+=vec3(1.,.22,.12)*.4*uGlow*smoothstep(.5,0.,vUv.y);                                           /* the red floor light catches its underside */
+  o=vec4(lit*a,a*.8); }`, ["hash", "noise"]);
 const AVG = build(`uniform sampler2D tA, tB; void main(){ o=vec4((texture(tA,vUv).rgb+texture(tB,vUv).rgb),1.); }`, []);
 
 // ---- maze growth (pure JS, deterministic per seed) ----
@@ -90,7 +98,9 @@ function Maze(seed) {
 
 export function HeartMachinePipes(gx) {
   const gl = gx.gl, pM = gx.program(FS, "hmPipesMesh", VS), pBg = gx.program(BG, "hmPipesBg"), pAvg = gx.program(AVG, "hmPipesAvg"), pSteam = gx.program(STEAM, "hmPipesSteam");
-  const F = new Fluid(gx, 96, 44, 640, 288); let stLS = 0, stLH = 0, stLD = 99;
+  const F = new Fluid(gx, 128, 58, 640, 288, { field: `uniform sampler2D tStDye; vec2 fieldForce(vec2 uv){ float d=texture(tStDye,uv).r;
+    return curl2(uv*vec2(4.,2.),uTime*.5)*110.*min(d,1.5)+vec2(0.,420.*min(d,2.));   /* hot vapour rises and churns; empty air stays still */ }` });
+  let stLS = 0, stLH = 0, stLD = 99; const jets = [];
   // swept-tube mesh (u, v) shared by every instance
   const uv = [], idx = []; for (let i = -1; i <= SEG_U + 1; i++) for (let j = 0; j <= SEG_V; j++) uv.push(i < 0 ? -.01 : i > SEG_U ? 1.01 : i / SEG_U, j / SEG_V);   /* outer rows close the ends */
   for (let i = 0; i < SEG_U + 2; i++) for (let j = 0; j < SEG_V; j++) { const a = i * (SEG_V + 1) + j, b = a + SEG_V + 1; idx.push(a, b, a + 1, a + 1, b, b + 1); }
@@ -139,17 +149,20 @@ export function HeartMachinePipes(gx) {
     else { const A = T2(T, 0), B = T2(T, 1); scene(A, m, a, eye, at, .5, [.25, -.25], print); scene(B, m, a, eye, at, .5, [-.25, .25], print); gx.pass(pAvg, T, { tA: A.tex, tB: B.tex }); }
     if (!print) steam(T, m, a, eye, at); }
   function steam(T, m, a, eye, at) {   // joints (elbows + collars) project to the screen; the newest ones vent
-    const S = a.S, c = { uRes: [96, 44], uTime: a.now, uFrame: 0 }, VP = M4.mul(M4.persp(.62, T.w / T.h, .1, 80), M4.look(eye, at));
+    const S = a.S, c = { uRes: [128, 58], uTime: a.now, uFrame: 0 }, VP = M4.mul(M4.persp(.62, T.w / T.h, .1, 80), M4.look(eye, at));
     const J = []; for (let i = m.M.inst.length - 1; i >= 0 && J.length < 10; i--) { const q = m.M.inst[i]; if (q.c[3] === 1 || q.d[0] === 3) J.push(q.a); }
     const scr = p => { const x = VP[0] * p[0] + VP[4] * p[1] + VP[8] * p[2] + VP[12], y = VP[1] * p[0] + VP[5] * p[1] + VP[9] * p[2] + VP[13], w = VP[3] * p[0] + VP[7] * p[1] + VP[11] * p[2] + VP[15]; return w > .1 ? [x / w * .5 + .5, y / w * .5 + .5] : null; };
-    const vent = (p, k) => { const u = scr(p); if (!u || u[0] < -.1 || u[0] > 1.1 || u[1] < -.1 || u[1] > 1.1) return; const an = Math.PI / 2 + (Math.random() - .5) * 1.2; F.splat(c, u[0], u[1], Math.cos(an) * 420 * k, Math.sin(an) * 700 * k, [1.1 * k, 1.1 * k, 1.1 * k], .0003 + .0007 * k); };
+    const vent = (p, k) => { const u = scr(p); if (!u || u[0] < -.1 || u[0] > 1.1 || u[1] < -.1 || u[1] > 1.1) return; jets.push({ u, k, t0: a.now, life: .18 + .32 * Math.min(1, k), an: Math.PI / 2 + (Math.random() - .5) * .9 }); };
     const hit = S.drop < stLD - .5; stLD = S.drop;
     if (hit) J.forEach(p => vent(p, 2.2));
     if (S.snare && !stLS && J.length) vent(J[Math.random() * J.length | 0], 1.4); stLS = S.snare ? 1 : 0;
     if (S.hat && !stLH && J.length) vent(J[Math.random() * Math.min(4, J.length) | 0], .5); stLH = S.hat ? 1 : 0;
-    if (J.length && Math.random() < .25 + .3 * (S.note || 0)) vent(J[0], .35 + .6 * (S.note || 0));   // the newest joint always hisses a little; the blah makes it roar
-    F.step(c, 1 / 60, { curl: 5, iters: 12, velDiss: 1.2, dyeDiss: 1.7 });   /* jets that puff and fade, not a marbled fog (hmInk owns that look) */
-    gx.pass(pSteam, T, { tDye: F.dye.read, uGlow: Math.min(2, .7 + a.P * a.hy) }, "add"); }
+    if (J.length && Math.random() < .12 + .3 * (S.note || 0)) vent(J[0], .3 + .6 * (S.note || 0));   // the newest joint always hisses a little; the blah makes it roar
+    for (let i = jets.length - 1; i >= 0; i--) { const q = jets[i], e = (a.now - q.t0) / q.life; if (e > 1 || e < 0 || jets.length > 40) { jets.splice(i, 1); continue; }
+      const g = q.k * (1 - e) * (1 - e), an = q.an + (Math.random() - .5) * .35;   // a jet: hard narrow burst that sputters out, not one puff
+      F.splat(c, q.u[0], q.u[1], Math.cos(an) * 900 * g, Math.sin(an) * 1300 * g, [1.4 * g, 1.4 * g, 1.4 * g], .0002 + .00025 * Math.min(1.5, q.k)); }
+    c.tStDye = F.dye.read; F.step(c, 1 / 60, { curl: 1.5, iters: 14, velDiss: 1.1, dyeDiss: 1.5 });
+    gx.pass(pSteam, T, { uTime: a.now, tDye: F.dye.read, uGlow: Math.min(2, .7 + a.P * a.hy) }, "over"); }   // premultiplied over: steam veils what is behind it
 
   const clips = { hmPipes: (T, a) => render(T, a, "hmPipes", 0), hmPipesPrint: (T, a) => render(T, a, "hmPipesPrint", 1) };
   function ok() { return [pM, pBg, pAvg, pSteam, ...F.progs].every(p => p.done && p.ok); }
