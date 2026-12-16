@@ -56,7 +56,7 @@ vj/convex-funnel.js cxFunnelMove (checker funnel rises to a hall / sinks to a we
 vj/convex-torus.js cxTorusZoom: endless self-similar zoom through nested thin-film glass torus flowers, spin/precession/nutation, counter-rotating feedback trails; CX_TV / CX_TRK / CX_Z
 tools/blender/convex.py the 8-layer Convex Assembly hero + 6 Cycles shots (cx_loop, cx_drop, cx_dive, cx_ferro, cx_torus, cx_funnel) → assets/video/cx_*.mp4
 vj/gotthat3d.js    live 3D clips (mug head, koi rider v2 (koi2.glb: rider turned to camera, valley backdrop BGK, drop barrel roll + cloud bank), tube dancer + ghosts): ink-outlined cel shading, posed by the music
-vj/gotthat-r2.js   Got That round 2: hwr3d (HWR-1 3D cutaway on a drafting sheet, standing-wave strands, explode + projected callouts on the drop), peek2 (clean-ink peekers, Canvas2D at output res, mouth-dive drop), campfire (sketchbook crew, boiling ink)
+vj/gotthat-r2.js   Got That round 2: hwr3d (HWR-1 3D cutaway on a drafting sheet, standing-wave strands, explode + projected callouts on the drop), peek2 (clean-ink peekers, Canvas2D at output res, mouth-dive drop), campfire (3D fire-lit crew from camp.glb: DJ smiley + sampler, 3-eyed toad, curled cat, ghost, eye mushroom, jelly; fire point light, embers, glow)
 tools/blender/gotthat2.py koi2 + hwr models (imports characters.py helpers)
 core/mesh.js       own GLB reader, mat4 helpers, drawTree (pose nodes by name; wave/curl deform roots; opt.outlineOf per-material ink width)
 tools/blender/     headless Blender (pip bpy) scripts that build the characters → assets/3d/*.glb

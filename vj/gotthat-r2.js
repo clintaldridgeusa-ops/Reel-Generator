@@ -23,14 +23,36 @@ void main(){ vec2 uv=vUv; float asp=uRes.x/uRes.y; vec2 a=uv*vec2(asp,1.); float
 const OVER = build(`uniform sampler2D tC; void main(){ vec4 t=texture(tC,vUv); o=vec4(t.rgb*t.a,t.a); }`, []);
 const COPY = build(`uniform sampler2D tC; void main(){ o=vec4(texture(tC,vUv).rgb,1.); }`, []);
 
+
+// campfire 3D: ink + three cel bands, lit by the fire (warm point light that flickers) and a cool moon fill
+const FSC = build(`in vec3 vN; in vec3 vW; uniform vec3 uCol, uCamP, uInk, uFireP, uFireC, uMoon; uniform float uEmis, uInkPass, uRes2, uHatch, uFireI;
+void main(){ if(uInkPass>.5){ o=vec4(uInk,1.); return; }
+  vec3 N=normalize(vN), V=normalize(uCamP-vW); if(dot(N,V)<0.) N=-N;
+  if(uEmis>.5){ o=vec4(uCol*1.3,1.); return; }
+  vec3 Ld=uFireP-vW; float d=length(Ld); float f=max(dot(N,Ld/d),0.)*uFireI/(1.+d*d*.07);
+  float fb=f>.55?1.:f>.18?.6:.18, m=dot(N,normalize(uMoon)), mb=m>.3?.55:m>-.1?.35:.22;
+  vec3 c=uCol*(vec3(.30,.30,.46)*mb*1.25+uFireC*fb*1.3);
+  if(fb<.5){ float hx=fract((gl_FragCoord.x-gl_FragCoord.y)/(5.*uRes2)); c*=mix(1.,.74,uHatch*step(.6,hx)); }
+  float rim=pow(1.-max(dot(N,V),0.),3.); c+=uFireC*rim*.35*min(1.,uFireI)*smoothstep(-.2,.4,dot(N,Ld/d));
+  o=vec4(c,1.); }`, []);
+const NIGHT = build(`uniform float uT, uTw; uniform vec2 uMoonP;
+void main(){ vec2 uv=vUv; float asp=uRes.x/uRes.y; vec2 a=uv*vec2(asp,1.);
+  vec3 c=mix(vec3(.55,.36,.5),vec3(.12,.1,.26),smoothstep(.25,.95,uv.y)); c=mix(c,vec3(.95,.6,.45),smoothstep(.5,.2,uv.y)*.35);
+  vec2 g=floor(a*60.); float h=h21(g); vec2 f=fract(a*60.)-.5; float st=step(.985,h)*smoothstep(.12,0.,length(f))*(.6+.4*sin(uT*3.+h*40.)+uTw*step(.993,h));
+  c+=vec3(1.,.95,.85)*st*smoothstep(.35,.7,uv.y);
+  float md=length((uv-uMoonP)*vec2(asp,1.))-.075; c=mix(c,vec3(1.,.92,.7),smoothstep(.003,-.003,md)); c=mix(c,vec3(.1,.07,.12),smoothstep(.004,0.,abs(md))*.8); c+=vec3(1.,.85,.6)*.12*exp(-max(md,0.)*12.);
+  c*=.95+.05*fbm2(a*30.,3); o=vec4(c,1.); }`, ["hash", "noise"]);
+const GLOW = build(`uniform vec2 uP; uniform vec3 uC; uniform float uI;
+void main(){ vec2 q=(vUv-uP)*vec2(uRes.x/uRes.y,1.); float d=length(q*vec2(1.,.8)); o=vec4(uC*uI*(.5*exp(-d*7.)+.25*exp(-d*2.5)),0.); }`, []);
+
 const proj = (VP, p) => { const x = VP[0] * p[0] + VP[4] * p[1] + VP[8] * p[2] + VP[12], y = VP[1] * p[0] + VP[5] * p[1] + VP[9] * p[2] + VP[13], w = VP[3] * p[0] + VP[7] * p[1] + VP[11] * p[2] + VP[15];
   return [(x / w * .5 + .5), (1 - (y / w * .5 + .5))]; };
 const ease = x => x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x);
 
 export function GotThatR2(gx) {
-  const pMesh = gx.program(FS, "gtR2Mesh", VS), pPaper = gx.program(PAPER, "gtR2Paper"), pOver = gx.program(OVER, "gtR2Over"), pCopy = gx.program(COPY, "gtR2Copy"), models = {};
+  const pMesh = gx.program(FS, "gtR2Mesh", VS), pCamp = gx.program(FSC, "gtR2Camp", VS), pNight = gx.program(NIGHT, "gtR2Night"), pGlow = gx.program(GLOW, "gtR2Glow"), pPaper = gx.program(PAPER, "gtR2Paper"), pOver = gx.program(OVER, "gtR2Over"), pCopy = gx.program(COPY, "gtR2Copy"), models = {};
   const base = new URL("../", import.meta.url).href;
-  const loading = loadGLB(gx, base + "assets/3d/hwr.glb.js").then(m => models.hwr = m).catch(e => console.warn("[REEL] 3D model hwr", e));
+  const loading = Promise.all(["hwr", "camp"].map(k => loadGLB(gx, base + `assets/3d/${k}.glb.js`).then(m => models[k] = m).catch(e => console.warn("[REEL] 3D model", k, e))));
   const mkCv = () => { const cv = document.createElement("canvas"), g = cv.getContext("2d"); return { cv, g, tex: gx.texture(null, { w: 2, h: 2 }) }; };
   const sizeCv = (C, T) => { const W = Math.min(T.w, 1920), H = Math.round(W * T.h / T.w); if (C.cv.width !== W || C.cv.height !== H) { C.cv.width = W; C.cv.height = H; } return [W, H]; };
 
@@ -167,116 +189,54 @@ export function GotThatR2(gx) {
     gx.upload(PK.tex, PK.cv); gx.pass(pCopy, T, { tC: PK.tex });
   }
 
-  /* ---------------- campfire ---------------- */
-  // drawn in a 1000 x 450 design space, scaled to the canvas; each element boils (tiny re-jitter 8x a second) like redrawn ink
-  const CF = mkCv(); let cs = null;
-  function campfire(T, a) { const { P, hy, now, S, beat, phase } = a, dr = S.drop < 900 ? S.drop : 99, bt = beat + phase;
-    const [W, H] = sizeCv(CF, T), g = CF.g, k0 = Math.min(W / 1000, H / 450);
-    if (!cs || cs.v !== a.v) cs = { v: a.v, drips: [], ring: [], stars: Array.from({ length: 16 }, (_, i) => [((i * 613) % 1000), 20 + ((i * 271) % 150), 0]), lb: -1 };
-    const boil = Math.floor(now * 8), jit = (i, m = 1.2) => (Math.sin(boil * 12.9898 + i * 78.233) * 43758.5453 % 1) * m;
-    const jump = dr < 1.2 ? Math.sin(Math.min(1, dr / .6) * Math.PI) : 0, hop = jump * 18;
-    const LW = 3.2, ink = "#16121c";
-    g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = "#fbf6ec"; g.fillRect(0, 0, W, H);
-    const zoom = 1.02 + .03 * Math.sin(now * .12) + P * .006 + jump * .05, pan = Math.sin(now * .09) * 14;
-    g.setTransform(k0 * zoom, 0, 0, k0 * zoom, W / 2 - 500 * k0 * zoom + pan * k0, H / 2 - 225 * k0 * zoom);
-    g.lineJoin = "round"; g.lineCap = "round"; g.strokeStyle = ink; g.lineWidth = LW;
-    const el = (i, fn) => { g.save(); g.translate(jit(i), jit(i + 7)); g.rotate(jit(i + 3, .004)); fn(); g.restore(); };
-    const wash = (c, fn) => { g.fillStyle = c; fn(); g.fill(); };
-    const E = (x, y, rx, ry, r = 0) => { g.beginPath(); g.ellipse(x, y, rx, ry, r, 0, 7); };
-    const L = pts => { g.beginPath(); g.moveTo(...pts[0]); for (let i = 1; i < pts.length; i++) g.lineTo(...pts[i]); g.stroke(); };
-    // sky washes, stars (twinkle on the hats), moon with craters, the eye jelly
-    g.fillStyle = "rgba(170,150,225,.22)"; g.fillRect(-60, -40, 1120, 260); g.fillStyle = "rgba(255,170,200,.16)"; g.fillRect(-60, 150, 1120, 90);
-    if (S.hat) cs.stars[(Math.floor(bt * 4)) % 16][2] = 1;
-    cs.stars.forEach(([x, y, tw], i) => { const s2 = 5 + tw * 9 + jump * 6; L([[x - s2, y], [x + s2, y]]); L([[x, y - s2 * 1.5], [x, y + s2 * 1.5]]); cs.stars[i][2] *= .9; });
-    el(1, () => { wash("rgba(255,214,140,.55)", () => E(800, 70, 48, 48)); E(800, 70, 48, 48); g.stroke(); [[785, 58, 9], [815, 82, 7], [812, 52, 5], [790, 88, 4]].forEach(([x, y, r]) => { E(x, y, r, r); g.stroke(); });
-      g.beginPath(); g.moveTo(745, 92); g.lineTo(712, 108); g.stroke(); g.beginPath(); g.moveTo(858, 50); g.lineTo(880, 30); g.stroke(); });
-    const jx = 70 + Math.sin(now * .3) * 14, jy = 52 + Math.sin(now * .7) * 6 - P * 4;
-    el(2, () => { wash("rgba(255,255,255,.9)", () => E(jx, jy, 42, 40)); E(jx, jy, 42, 40); g.stroke();
-      E(jx, jy + 2, 62, 11, -.12); g.stroke(); E(jx, jy, 22, 14); g.stroke(); g.fillStyle = ink; E(jx + Math.sin(now * .8) * 6, jy, 8, 9); g.fill();
-      for (let t = 0; t < 6; t++) { const x0 = jx - 25 + t * 10; g.beginPath(); g.moveTo(x0, jy + 36); for (let q = 1; q <= 5; q++) g.lineTo(x0 + Math.sin(now * 2 + t + q) * (3 + q), jy + 36 + q * 11); g.stroke(); } });
-    // ground: grass line, tufts, rocks, crystals, the Y rock
-    el(3, () => { wash("rgba(190,210,170,.25)", () => { g.beginPath(); g.moveTo(-60, 330); for (let x = -60; x <= 1060; x += 20) g.lineTo(x, 330 + Math.sin(x * .02) * 6); g.lineTo(1060, 500); g.lineTo(-60, 500); g.closePath(); });
-      g.beginPath(); g.moveTo(-60, 330); for (let x = -60; x <= 1060; x += 20) g.lineTo(x, 330 + Math.sin(x * .02) * 6); g.stroke();
-      for (let i = 0; i < 26; i++) { const x = (i * 157) % 1040 - 20, y = 345 + (i * 37) % 90, sw = Math.sin(now * 2 + i) * 2; L([[x, y], [x - 4 + sw, y - 12]]); L([[x + 4, y], [x + 5 + sw, y - 15]]); L([[x + 8, y], [x + 12 + sw, y - 10]]); }
-      [[60, 420, 26], [250, 432, 18], [520, 440, 20], [960, 420, 24]].forEach(([x, y, r]) => { wash("rgba(200,190,210,.6)", () => E(x, y, r, r * .6)); E(x, y, r, r * .6); g.stroke(); });
-      for (const [cx, cy, sc] of [[40, 330, 1], [930, 330, .9]]) for (let k = 0; k < 3; k++) { const x = cx + k * 22 * sc, h2 = (70 - k * 15) * sc;
-        wash("rgba(200,220,255,.5)", () => { g.beginPath(); g.moveTo(x - 10, cy); g.lineTo(x - 10, cy - h2 * .7); g.lineTo(x, cy - h2); g.lineTo(x + 10, cy - h2 * .7); g.lineTo(x + 10, cy); g.closePath(); }); g.stroke(); L([[x, cy - h2], [x, cy]]); }
-      wash("rgba(215,205,220,.8)", () => { g.beginPath(); g.moveTo(830, 330); g.lineTo(845, 240); g.lineTo(915, 232); g.lineTo(930, 330); g.closePath(); }); g.stroke();
-      L([[866, 262], [878, 276], [890, 262]]); L([[878, 276], [878, 300]]); L([[868, 284], [888, 284]]); L([[868, 292], [888, 292]]); });
-    // the big drippy mushroom with three eye stalks (centre back); drips fall on the beat
-    const mb = Math.floor(bt); if (mb !== cs.lb) { cs.lb = mb; cs.drips.push([420 + ((mb * 97) % 170), 175, 0]); }
-    el(4, () => { const cap = 1 + P * .03 + jump * .08;
-      wash("rgba(255,255,255,.95)", () => { g.beginPath(); g.moveTo(480, 330); g.quadraticCurveTo(470, 260, 488, 195); g.lineTo(522, 170); g.quadraticCurveTo(538, 260, 540, 330); g.closePath(); }); g.stroke();
-      for (let k = 0; k < 5; k++) L([[492 + k * 8, 203], [490 + k * 9, 320]]);
-      g.save(); g.translate(505, 185); g.scale(cap, cap);
-      wash("rgba(255,180,210,.5)", () => { g.beginPath(); g.moveTo(-120, 10); g.quadraticCurveTo(-110, -90, 0, -95); g.quadraticCurveTo(110, -90, 120, 10); g.quadraticCurveTo(0, 30, -120, 10); g.closePath(); }); g.stroke();
-      [[-60, -40, 14], [-15, -65, 10], [40, -48, 16], [80, -18, 9], [-90, -8, 8], [10, -20, 8]].forEach(([x, y, r]) => { E(x, y, r * 1.2, r * .8); g.stroke(); });
-      for (let k = 0; k < 9; k++) { const x = -100 + k * 25; L([[x, 14], [x + 5, 24]]); }
-      for (let k = 0; k < 3; k++) { const bx = -40 + k * 40, sway = Math.sin(now * 1.5 + k * 2) * 10, ty = -140 - k % 2 * 12;
-        g.beginPath(); g.moveTo(bx, -88); g.quadraticCurveTo(bx + sway * .5, -120, bx + sway, ty); g.stroke();
-        wash("#fff", () => E(bx + sway, ty, 15, 15)); E(bx + sway, ty, 15, 15); g.stroke(); g.fillStyle = ink; E(bx + sway + Math.sin(now * .7 + k) * 5, ty + Math.cos(now * .9 + k) * 4, 6, 6); g.fill(); }
-      g.restore();
-      cs.drips = cs.drips.filter(d => d[2] < 1.6); cs.drips.forEach(d => { d[2] += .016; const y = d[1] + 8 + d[2] * d[2] * 120; g.fillStyle = ink; g.beginPath(); g.moveTo(d[0], y - 10); g.quadraticCurveTo(d[0] + 6, y, d[0], y + 5); g.quadraticCurveTo(d[0] - 6, y, d[0], y - 10); g.fill(); }); });
-    // DJ smiley on the left: cross-legged, hoodie with the Y, headphones with the triangle, dreads, sampler on the lap; head bobs, fingers hit pads
-    const bob = Math.abs(Math.sin(bt * Math.PI)) * 6 * (.4 + hy) - hop;
-    el(5, () => { g.save(); g.translate(0, -hop);
-      wash("rgba(205,200,215,.9)", () => E(230, 345, 105, 32)); E(230, 345, 105, 32); g.stroke();
-      wash("rgba(215,210,225,.95)", () => { g.beginPath(); g.moveTo(160, 340); g.quadraticCurveTo(150, 230, 200, 205); g.lineTo(265, 205); g.quadraticCurveTo(310, 240, 300, 340); g.closePath(); }); g.stroke();
-      L([[180, 260], [196, 272], [212, 260]]); L([[196, 272], [196, 292]]); L([[186, 280], [206, 280]]); L([[186, 287], [206, 287]]);
-      g.save(); g.translate(232, 160 + bob); g.rotate(Math.sin(bt * Math.PI) * .06 * (.4 + hy));
-      g.lineWidth = LW * 1.6; for (let k = 0; k < 6; k++) { g.beginPath(); g.moveTo(-20 - k * 3, -40 + k * 9); for (let q = 1; q <= 5; q++) g.lineTo(-24 - k * 3 - q * 7 + Math.sin(now * 2.5 + k + q) * 3, -40 + k * 9 + q * 13); g.stroke(); } g.lineWidth = LW;
-      wash("#fff", () => E(0, 0, 44, 52)); E(0, 0, 44, 52); g.stroke();
-      g.fillStyle = ink; [[-12, -18], [12, -18], [-12, -4], [12, -4], [-12, 10], [12, 10]].forEach(([x, y]) => { E(x, y, 4.5, 4.5); g.fill(); });
-      g.beginPath(); g.arc(0, 14, 18, .35, Math.PI - .35); g.stroke();
-      g.beginPath(); g.arc(0, -6, 52, Math.PI * 1.1, Math.PI * 1.9); g.lineWidth = LW * 2.2; g.stroke(); g.lineWidth = LW;
-      wash("rgba(255,170,90,.85)", () => E(-48, -4, 13, 20)); E(-48, -4, 13, 20); g.stroke(); L([[-52, -10], [-44, -4], [-52, 2], [-52, -10]]);
-      g.restore();
-      const pad = Math.floor(bt * 2) % 4;
-      wash("rgba(250,240,225,1)", () => { g.beginPath(); g.rect(190, 278, 92, 34); }); g.stroke();
-      for (let k = 0; k < 4; k++) { wash(k === pad ? "rgba(255,138,42,.9)" : "#fff", () => { g.beginPath(); g.rect(198 + k * 20, 290 - (k === pad ? 1 : 0), 14, 12); }); g.stroke(); }
-      [[200, 284], [222, 284], [244, 284]].forEach(([x, y]) => { E(x, y, 3, 3); g.stroke(); });
-      E(206 + (pad % 2) * 40, 280 + P * 4, 12, 9); g.stroke(); E(262 - (pad % 2) * 20, 284 - P * 3, 12, 9); g.stroke();
-      g.beginPath(); g.moveTo(282, 300); g.bezierCurveTo(330, 330, 330, 380, 400, 360); g.bezierCurveTo(430, 350, 420, 330, 440, 318); g.stroke();
-      g.restore(); });
-    // the radio with a live scope, between the DJ and the toad
-    el(6, () => { wash("rgba(240,235,245,1)", () => { g.beginPath(); g.rect(420, 270, 62, 52); }); g.stroke(); L([[434, 270], [428, 248]]); L([[466, 270], [474, 246]]); E(428, 246, 4, 4); g.stroke(); E(474, 244, 4, 4); g.stroke();
-      g.beginPath(); g.rect(428, 278, 46, 26); g.stroke(); g.lineWidth = 2; g.beginPath(); const sp = S.spec || [];
-      for (let x = 0; x <= 40; x++) { const v = (sp[(x * 17 / 40) | 0] || 0); const y = 291 + Math.sin(x * .8 + now * 14) * v * 10; x ? g.lineTo(431 + x, y) : g.moveTo(431, y); } g.stroke(); g.lineWidth = LW;
-      E(440, 313, 4, 4); g.stroke(); E(462, 313, 4, 4); g.stroke(); });
-    // the three-eyed toad with the Y mug; throat puffs on the bass, blinks, sips every 16 beats
-    el(7, () => { const puff = (S.bass || 0) * 14 + P * 4, sip = (Math.floor(bt) % 16) < 2 ? Math.sin(((bt % 16) / 2) * Math.PI) : 0; g.save(); g.translate(0, -hop * .7);
-      wash("rgba(200,215,170,.85)", () => { g.beginPath(); g.moveTo(600, 335); g.quadraticCurveTo(585, 240, 660, 215); g.quadraticCurveTo(745, 200, 790, 260); g.quadraticCurveTo(810, 320, 790, 338); g.closePath(); }); g.stroke();
-      [[740, 260, 9], [760, 290, 7], [720, 300, 6], [770, 315, 5]].forEach(([x, y, r]) => { E(x, y, r, r * .8); g.stroke(); });
-      wash("rgba(230,235,205,1)", () => E(690, 285 + puff * .3, 38 + puff, 18 + puff * .7)); E(690, 285 + puff * .3, 38 + puff, 18 + puff * .7); g.stroke();
-      g.beginPath(); g.moveTo(640, 262); g.quadraticCurveTo(690, 272, 735, 258); g.stroke();
-      const blink = (Math.floor(bt) % 7 === 3 && phase < .25);
-      [[648, 218], [684, 210], [720, 218]].forEach(([x, y], i) => { wash("#fff", () => E(x, y, 15, 15)); E(x, y, 15, 15); g.stroke(); g.fillStyle = ink; if (blink) L([[x - 11, y], [x + 11, y]]); else { E(x + Math.sin(now * .6 + i) * 4, y + 1, 6, 6); g.fill(); } });
-      g.save(); g.translate(628, 292 - sip * 40); g.rotate(-sip * .5);
-      wash("#fff", () => { g.beginPath(); g.rect(-16, -20, 32, 38); }); g.stroke(); g.beginPath(); g.arc(-16, 0, 9, Math.PI * .5, Math.PI * 1.5); g.stroke();
-      L([[-6, -10], [0, -2], [6, -10]]); L([[0, -2], [0, 10]]); L([[-5, 3], [5, 3]]); L([[-5, 7], [5, 7]]);
-      for (let k = 0; k < 2; k++) { g.beginPath(); g.moveTo(-5 + k * 10, -24); for (let q = 1; q <= 4; q++) g.lineTo(-5 + k * 10 + Math.sin(now * 3 + q + k) * 5, -24 - q * 10); g.stroke(); }
-      g.restore(); E(650, 312 - sip * 30, 14, 10); g.stroke(); g.restore(); });
-    // the sleeping smiley cat in front (breathes; tail flicks on the snare; wakes and grins on the drop)
-    el(8, () => { const br2 = 1 + Math.sin(now * 1.6) * .025, awake = dr < 2.5; g.save(); g.translate(470, 395); g.scale(br2, 1 / br2);
-      wash("rgba(255,255,255,1)", () => E(0, 0, 90, 30)); E(0, 0, 90, 30); g.stroke();
-      for (let k = 0; k < 10; k++) L([[-70 + k * 14, -24], [-66 + k * 14, -30]]);
-      g.beginPath(); g.moveTo(80, 10); g.quadraticCurveTo(140, 0 - (S.snareP || 0) * 25, 120, -30 - (S.snareP || 0) * 18); g.stroke();
-      wash("#fff", () => E(-80, -14, 30, 26)); E(-80, -14, 30, 26); g.stroke();
-      L([[-102, -30], [-100, -52], [-86, -38]]); L([[-74, -38], [-60, -52], [-58, -30]]);
-      g.fillStyle = ink; if (awake) { [[-88, -22], [-72, -22], [-88, -12], [-72, -12]].forEach(([x, y]) => { E(x, y, 3, 3); g.fill(); }); g.beginPath(); g.arc(-80, -6, 10, .3, Math.PI - .3); g.stroke(); }
-      else { L([[-92, -18], [-84, -18]]); L([[-76, -18], [-68, -18]]); g.beginPath(); g.arc(-80, -6, 6, .4, Math.PI - .4); g.stroke();
-        g.font = "bold 16px ui-monospace, monospace"; g.fillStyle = ink; const zt = (now * .8) % 1; g.globalAlpha = 1 - zt; g.fillText("z", -60 + zt * 20, -50 - zt * 30); g.globalAlpha = 1; }
-      g.restore(); });
-    // the puddle ghost: ripples spawn on kicks, the ghost bobs up out of the water
-    if (P > .9 && (!cs.ring.length || cs.ring[cs.ring.length - 1] > .2)) cs.ring.push(0);
-    el(9, () => { const gx2 = 880, gy2 = 395, up = 8 + Math.max(0, Math.sin(bt * Math.PI)) * 10 * (.4 + hy) + hop;
-      wash("rgba(170,200,240,.45)", () => E(gx2, gy2, 80, 18)); E(gx2, gy2, 80, 18); g.stroke();
-      cs.ring = cs.ring.filter(r => r < 1); cs.ring.forEach((r, i) => { cs.ring[i] += .02; g.globalAlpha = 1 - r; E(gx2, gy2, 30 + r * 70, 6 + r * 14); g.stroke(); g.globalAlpha = 1; });
-      wash("#fff", () => { g.beginPath(); g.moveTo(gx2 - 30, gy2); g.lineTo(gx2 - 30, gy2 - 30 - up); g.arc(gx2, gy2 - 30 - up, 30, Math.PI, 0); g.lineTo(gx2 + 30, gy2); g.closePath(); }); g.stroke();
-      g.fillStyle = ink; E(gx2 - 10, gy2 - 38 - up, 4, 6); g.fill(); E(gx2 + 10, gy2 - 38 - up, 4, 6); g.fill(); });
-    if (jump > 0) { g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = `rgba(255,190,120,${jump * .25})`; g.fillRect(0, 0, W, H); }
-    gx.upload(CF.tex, CF.cv); gx.pass(pCopy, T, { tC: CF.tex });
+  /* ---------------- campfire (3D, Clint 12/16: "definitely want the campfire upgraded") ----------------
+     The crew round a real fire: flames pump on the kick, the fire light flickers across every face, embers fly up on the hats;
+     the DJ bobs and hits pads on the beat, the toad's throat puffs with the bass and he sips every 16 beats, the cat breathes and
+     flicks its tail on the snare, the ghost bobs out of its puddle on kicks (ripples), mushroom eyes look around.
+     Drop: the fire whooshes up, an ember burst, the crew jumps, the cat wakes. Slow dolly arc for parallax (cat/ghost front, shroom back). */
+  let cs = null;
+  function campfire(T, a) { const m = models.camp, { P, hy, now, S, beat, phase } = a, dr = S.drop < 900 ? S.drop : 99, bt = beat + phase, asp = T.w / T.h;
+    gx.gl.clearDepth(1); gx.clear(T, [0, 0, 0, 1]); gx.gl.clear(gx.gl.DEPTH_BUFFER_BIT);
+    if (!cs) cs = { emb: [], ring: [], lastK: 0 };
+    gx.pass(pNight, T, { uT: now, uTw: S.hatP || 0, uMoonP: [.82, .8] }); if (!m) return;
+    const whoosh = dr < 2.2 ? Math.min(1, dr * 6) * Math.exp(-Math.max(0, dr - .3) * 1.6) : 0, jump = dr < 1 ? Math.sin(Math.min(1, dr / .55) * Math.PI) * .35 : 0;
+    const flick = .5 + .3 * Math.sin(now * 17) * Math.sin(now * 6.3) + .2 * Math.sin(now * 29.7);
+    const fireI = 1.25 + .35 * flick + .7 * P + 1.6 * whoosh;
+    const arc = Math.sin(now * .07) * .42, R = 8.7 - hy * .8 - whoosh * .8;
+    const eye = [Math.sin(arc) * R, 2.7 + Math.sin(now * .13) * .3, Math.cos(arc) * R], at = [Math.sin(arc) * .5, 1.45, -.8];
+    if (window.CF_EYE) { eye.splice(0, 3, ...window.CF_EYE); at.splice(0, 3, ...window.CF_AT); }   /* debug: window.CF_EYE / CF_AT pin the camera */
+    const V = M4.look(eye, at), Pm = M4.persp(.6, asp, .1, 80), VP = M4.mul(Pm, V);
+    const bs = { uInk: [.08, .06, .1], uRes2: T.h / 432, uHatch: 1, uWave: [0, 0, 0, 0], uWave2: [0, 0, 0, 0], uWave2Dir: [0, 0, 1], uWaveAx: [1, 0, 0], uWaveDir: [0, 1, 0], uWaveW: [-9, -8], uCurl: 0, uCurlDir: [1, 0, 0],
+      uVP: VP, uCamP: eye, uFireP: [0, .9, 0], uFireC: [1, .62, .32], uFireI: fireI, uMoon: [.4, .8, -.3] };
+    const b1 = Math.floor(bt), pad = Math.floor(bt * 2) % 4, sip = (b1 % 16) < 2 ? Math.sin(((bt % 16) / 2) * Math.PI) : 0, blink = (b1 % 7 === 3 && phase < .2) ? .1 : 1;
+    const pose = { camp_ember: { hide: true }, camp_ripple: { hide: true }, camp_fire: { s: 1.45 },
+      camp_dj: { t: [0, jump, 0] }, camp_dj_head: { r: [Math.abs(Math.sin(bt * Math.PI)) * .18 * (.4 + hy), Math.sin(now * .4) * .15, Math.sin(bt * Math.PI) * .05] },
+      camp_dj_handL: { t: [0, pad % 2 === 0 ? -.05 * P : .02, 0] }, camp_dj_handR: { t: [0, pad % 2 ? -.05 * P : .02, 0] },
+      camp_toad: { t: [0, jump * .7, 0] }, camp_toad_throat: { s: 1 + (S.bass || 0) * .45 + P * .1 }, camp_toad_arm: { r: [-sip * .5, 0, -sip * .6] }, camp_toad_mug: { r: [0, 0, sip * .5] },
+      camp_cat: { t: [0, jump * .5, 0], s: [1, 1 + Math.sin(now * 1.6) * .03, 1] }, camp_cat_head: { r: [dr < 2.5 ? -.35 : 0, 0, 0] }, camp_cat_tail: { r: [0, (S.snareP || 0) * .5 + Math.sin(now * .8) * .1, 0] },
+      camp_ghost_body: { t: [0, .06 + Math.max(0, Math.sin(bt * Math.PI)) * .18 * (.4 + hy) + jump, 0] },
+      camp_shroom_cap: { s: 1 + P * .03 + whoosh * .05 }, camp_jelly: { t: [Math.sin(now * .2) * .6, Math.sin(now * .5) * .15, 0] } };
+    for (let k = 0; k < 4; k++) pose["camp_pad" + k] = k === pad ? { t: [0, -.015, 0], col: [1, .95, .7] } : {};
+    for (let k = 0; k < 3; k++) { pose["camp_toad_eye" + k] = { s: [1, blink, 1] }; pose["camp_stalk" + k] = { r: [Math.sin(now * .9 + k * 2) * .2, 0, Math.sin(now * 1.2 + k) * .25] }; }
+    for (let k = 0; k < 6; k++) { const fl = .75 + .35 * Math.sin(now * (9 + k * 2.3) + k) + .5 * P + 1.8 * whoosh; pose["camp_flame" + k] = { s: [1 + .1 * Math.sin(now * 11 + k), Math.max(.2, fl), 1 + .1 * Math.sin(now * 13 + k)], r: [Math.sin(now * 5 + k) * .12, 0, Math.sin(now * 4 + k * 2) * .12] }; }
+    const deform = {};
+    for (let k = 0; k < 10; k++) deform["camp_dj_hair" + k] = { uWave: [.04 + .03 * hy, 5, -now * 4 - k, 0], uWaveAx: [0, -1, 0], uWaveDir: [1, 0, 0], uWaveW: [0, .8] };
+    for (let k = 0; k < 6; k++) deform["camp_jelly_t" + k] = { uWave: [.08, 5, -now * 3 - k, 0], uWaveAx: [0, -1, 0], uWaveDir: [1, 0, 0], uWave2: [.06, 4, -now * 2.3 + k, 0], uWave2Dir: [0, 0, 1], uWaveW: [0, .6] };
+    for (let k = 0; k < 2; k++) deform["camp_steam" + k] = { uWave: [.05, 6, -now * 2.5 - k, 0], uWaveAx: [0, 1, 0], uWaveDir: [1, 0, .3], uWaveW: [0, .4] };
+    const thin = mt => mt.name === "ink" ? .006 : mt.name === "toad" || mt.name === "hair" ? .012 : .02;
+    drawTree(gx, m, T, pCamp, bs, pose, deform, { outlineOf: thin });
+    // ripples from the ghost's puddle on kicks
+    if (P > .9 && (!cs.ring.length || cs.ring[cs.ring.length - 1] > .25)) cs.ring.push(0);
+    cs.ring = cs.ring.filter(r => r < 1); cs.ring.forEach((r, i) => { cs.ring[i] += .02; drawTree(gx, m, T, pCamp, bs, { camp: { hide: true }, camp_ember: { hide: true }, camp_ripple: { s: [.6 + r * 1.2, 1, .4 + r * .8] } }, {}, { noOutline: true }); });
+    // embers: a steady trickle, more on the hats, a burst on the drop
+    const spawn = (n) => { for (let q = 0; q < n; q++) cs.emb.push({ x: (Math.random() - .5) * .5, z: (Math.random() - .5) * .5, y: .5, vx: (Math.random() - .5) * .3, vz: (Math.random() - .5) * .3, vy: .8 + Math.random() * (1.2 + whoosh * 3), t: 0, L: 1.2 + Math.random() * 1.5 }); };
+    if (Math.random() < .25) spawn(1); if (S.hat) spawn(2); if (dr < .05 && cs.lastK !== Math.floor(S.t || now)) { spawn(40); cs.lastK = Math.floor(S.t || now); }
+    cs.emb = cs.emb.filter(e => e.t < e.L).slice(-70);
+    for (const e of cs.emb) { e.t += 1 / 60; e.x += (e.vx + Math.sin(now * 3 + e.L * 9) * .3) / 60; e.z += e.vz / 60; e.y += e.vy / 60; e.vy *= .995;
+      drawTree(gx, m, T, pCamp, bs, { camp: { hide: true }, camp_ripple: { hide: true }, camp_ember: { t: [e.x, e.y, e.z], s: 1.3 * (1 - e.t / e.L) + .2 } }, {}, { noOutline: true }); }
+    // warm glow around the fire (screen space, additive)
+    const [fx, fy] = proj(VP, [0, .8, 0]); gx.pass(pGlow, T, { uP: [fx, 1 - fy], uC: [1, .55, .22], uI: .55 + .25 * flick + .4 * P + 1.2 * whoosh }, "add");
   }
 
-  return { progs: [pMesh, pPaper, pOver, pCopy], loading, ok: n => n === "hwr3d" ? !!models.hwr : true, clips: { hwr3d, peek2, campfire } };
+  return { progs: [pMesh, pCamp, pNight, pGlow, pPaper, pOver, pCopy], loading, ok: n => n === "hwr3d" ? !!models.hwr : n === "campfire" ? !!models.camp : true, clips: { hwr3d, peek2, campfire } };
 }

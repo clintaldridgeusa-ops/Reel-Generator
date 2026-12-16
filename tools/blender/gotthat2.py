@@ -10,7 +10,7 @@ from characters import empty, cyl, sph, tor, tube, set_origin, finish, active, e
 ch.C.update(koir=(0.93, 0.30, 0.08), fin=(1.0, 0.80, 0.55), ray=(0.90, 0.52, 0.22), lip=(0.95, 0.55, 0.45), eyew=(0.99, 0.97, 0.92),
             poncho=(0.90, 0.78, 0.58), jeans=(0.45, 0.46, 0.58), sole=(0.97, 0.95, 0.92), upper=(0.45, 0.36, 0.62), bag=(0.72, 0.55, 0.36),
             strap=(0.30, 0.27, 0.30), roll=(0.80, 0.62, 0.40), rock=(0.50, 0.40, 0.42), grass=(0.62, 0.66, 0.50), dome=(0.78, 0.72, 0.80),
-            water=(0.80, 0.92, 1.0), cloud=(1.0, 0.96, 0.94), mask=(0.97, 0.93, 0.84),
+            water=(0.80, 0.92, 1.0), toad=(0.62, 0.74, 0.45), belly=(0.86, 0.88, 0.70), hood=(0.74, 0.72, 0.80), shroom=(1.0, 0.72, 0.84), stalk=(0.97, 0.95, 0.90), log=(0.45, 0.30, 0.22), stone=(0.55, 0.52, 0.58), crystal=(0.78, 0.86, 1.0), cat=(0.97, 0.96, 0.94), jelly=(0.93, 0.92, 1.0), flame=(1.0, 0.45, 0.08), flamey=(1.0, 0.85, 0.30), ember=(1.0, 0.6, 0.15), pad=(1.0, 0.54, 0.16), screen=(0.55, 1.0, 0.75), cloud=(1.0, 0.96, 0.94), mask=(0.97, 0.93, 0.84),
             steel=(0.62, 0.65, 0.72), blue=(0.02, 0.16, 0.85), bluel=(0.55, 0.75, 1.0), node=(0.95, 0.25, 0.18), paper=(0.93, 0.95, 0.98), navy=(0.10, 0.14, 0.30))
 
 def ysig(prefix, parent, c, s, axis="y", m="ink", r=.012):
@@ -226,7 +226,147 @@ def hwr():
     nd = empty("hwr_node", (0, 0, 0)); sph("hwr_nodeball", .05, (0, 0, 0), "node", parent=nd, seg=16)
     export("hwr")
 
+# ---------- CAMPFIRE CREW: the sketchbook crew round a real fire. Blender -Y faces the camera; the fire sits at the origin. ----------
+def emis(names, strength=3.0):
+    for n in names:
+        m = ch.mat(n); b = m.node_tree.nodes.get("Principled BSDF"); b.inputs["Emission Color"].default_value = (*ch.C[n], 1); b.inputs["Emission Strength"].default_value = strength
+def blob(name, r, loc, m, scale, parent, seg=32, sub=0):
+    o = sph(name, r, loc, m, scale=scale, parent=parent, seg=seg)
+    if sub: md = o.modifiers.new("s", "SUBSURF"); md.levels = sub
+    return o
+def six(prefix, parent, c, s, nrm=(0, -1, 0), smile=True):
+    """six dots + smile on a face whose outward normal is nrm (only -Y or a yaw of it)"""
+    cx, cy, cz = c; a = math.atan2(nrm[0], -nrm[1])
+    for i, (u, v) in enumerate([(-1, 1), (1, 1), (-1, 0), (1, 0), (-1, -1), (1, -1)]):
+        x = cx + math.cos(a) * u * s * .55; y = cy + math.sin(a) * u * s * .55
+        sph(f"{prefix}_dot{i}", s * .26, (x + nrm[0] * s * .12, y + nrm[1] * s * .12, cz + v * s * .55), "ink", scale=(1, .5, 1), parent=parent, seg=12)
+    if smile:
+        o = tor(f"{prefix}_smile", s * 1.0, s * .12, (cx + nrm[0] * s * .12, cy + nrm[1] * s * .12, cz - s * .8), "ink", rot=(math.pi / 2, 0, a), arc=(-math.pi * .82, -math.pi * .18), parent=parent)
+def camp():
+    ch.reset(); root = empty("camp"); random.seed(3)
+    emis(["flame", "flamey", "ember", "screen"], 4.0); emis(["pad"], 1.5)
+    # ground: a wide grassy disc, tufts, pebbles, crystals, the Y stone
+    g = empty("camp_ground", (0, 0, 0), root)
+    cyl("camp_turf", 9, .1, (0, 2, -.05), "grass", verts=64, parent=g)
+    for k in range(60):
+        x, y = random.uniform(-7, 7), random.uniform(-3, 6)
+        if x * x + y * y < 1.6: continue
+        for j in range(3): tube(f"camp_tuft{k}_{j}", [(x + j * .05, y, 0), (x + j * .07 - .03 + random.uniform(-.05, .05), y, .16 + random.random() * .1)], .012, "toad", parent=g)
+    for k in range(10):
+        x, y = random.uniform(-6, 6), random.uniform(-2.5, 5)
+        if x * x + y * y < 2: continue
+        blob(f"camp_pebble{k}", .12 + random.random() * .15, (x, y, .02), "stone", (1.3, 1, .6), g, seg=12)
+    for side, cx in (("L", -4.3), ("R", 4.4)):
+        for k in range(3):
+            bpy.ops.mesh.primitive_cone_add(vertices=6, radius1=.18 - k * .03, radius2=0, depth=1.1 - k * .25, location=(cx + k * .3, 1.5 + k * .2, .5 - k * .1), rotation=(0, (k - 1) * .25, 0))
+            c = active(); c.name = f"camp_crys{side}{k}"; finish(c, "crystal", smooth=False, parent=g)
+    bpy.ops.mesh.primitive_cube_add(size=1, location=(3.6, 2.6, .55)); st = active(); st.name = "camp_ystone"; st.scale = (.8, .45, 1.1); bpy.ops.object.transform_apply(scale=True)
+    bv = st.modifiers.new("b", "BEVEL"); bv.width = .12; bv.segments = 2; finish(st, "stone", smooth=False, parent=g)
+    ysig("camp_ystoneY", g, (3.6, 2.37, .6), .5, r=.025)
+    # the fire: stone ring, crossed logs, flame tongues (emissive, each its own node so the engine can flicker them)
+    fire = empty("camp_fire", (0, 0, 0), root)
+    for k in range(9): a = k / 9 * math.tau; blob(f"camp_ring{k}", .17, (math.cos(a) * .62, math.sin(a) * .62, .08), "stone", (1.2, 1, .75), fire, seg=14)
+    for k in range(4): a = k / 4 * math.pi + .3; cyl(f"camp_log{k}", .07, .95, (0, 0, .14), "log", verts=12, rot=(math.pi / 2 - .25, 0, a), parent=fire)
+    for k in range(6):
+        a = k / 6 * math.tau; r = .16 if k % 2 else .05; h = .9 - (k % 3) * .2
+        fl = empty(f"camp_flame{k}", (math.cos(a) * r, math.sin(a) * r, .15), fire)
+        bpy.ops.mesh.primitive_cone_add(vertices=16, radius1=.2 - (k % 3) * .03, radius2=0, depth=h, location=(math.cos(a) * r, math.sin(a) * r, .15 + h / 2)); c = active(); c.name = f"camp_flame{k}_tongue"
+        md = c.modifiers.new("s", "SUBSURF"); md.levels = 1; finish(c, "flame" if k % 2 == 0 else "flamey", parent=fl)
+        set_origin(c, (math.cos(a) * r, math.sin(a) * r, .15))
+    em = empty("camp_ember", (0, 0, 0)); sph("camp_emberball", .025, (0, 0, 0), "ember", parent=em, seg=8)
+    # DJ smiley, cross-legged left of the fire, turned toward the camera; sampler on the lap
+    dj = empty("camp_dj", (-1.9, .5, 0), root)
+    for s2 in (-1, 1): tube(f"camp_dj_leg{'L' if s2 < 0 else 'R'}", [(-1.9 + s2 * .45, .3, .12), (-1.9 + s2 * .05, .15, .12), (-1.9 - s2 * .35, .45, .1)], .13, "jeans", parent=dj)
+    bpy.ops.mesh.primitive_cone_add(vertices=48, radius1=.55, radius2=.3, depth=.95, location=(-1.9, .55, .7)); bd = active(); bd.name = "camp_dj_body"; md = bd.modifiers.new("s", "SUBSURF"); md.levels = 2; finish(bd, "hood", parent=dj)
+    ysig("camp_dj_Y", dj, (-2.32, .3, .8), .2, r=.014)
+    djh = empty("camp_dj_head", (-1.9, .5, 1.45), dj)
+    blob("camp_dj_skull", .36, (-1.9, .5, 1.5), "mask", (.95, .9, 1.12), djh)
+    six("camp_dj", djh, (-1.9, .19, 1.55), .16)
+    tor("camp_dj_band", .4, .035, (-1.9, .5, 1.55), "band", rot=(math.pi / 2, 0, 0), arc=(-.05 - math.pi, .05), parent=djh)
+    for s2 in (-1, 1):
+        cyl(f"camp_dj_cup{'L' if s2 < 0 else 'R'}", .15, .12, (-1.9 + s2 * .37, .5, 1.52), "orange", rot=(0, math.pi / 2, 0), parent=djh)
+        bpy.ops.mesh.primitive_cone_add(vertices=3, radius1=.07, depth=.012, location=(-1.9 + s2 * .44, .5, 1.52), rotation=(0, math.pi / 2, 0)); t = active(); t.name = f"camp_dj_tri{'L' if s2 < 0 else 'R'}"; finish(t, "ink", smooth=False, parent=djh)
+    for k in range(10):
+        a = (k - 4.5) / 4.5; x0 = -1.9 + a * .25
+        tube(f"camp_dj_hair{k}", [(x0, .72, 1.75 - abs(a) * .1), (x0 + a * .15, .95, 1.5), (x0 + a * .2, 1.05, 1.1), (x0 + a * .25, 1.0, .8 - (k % 3) * .1)], .035, "hair", parent=djh, origin=(x0, .72, 1.75))
+    smp = empty("camp_sampler", (-1.9, .05, .55), dj)
+    bpy.ops.mesh.primitive_cube_add(size=1, location=(-1.9, .05, .5)); sb = active(); sb.name = "camp_sampler_box"; sb.scale = (.7, .38, .12); bpy.ops.object.transform_apply(scale=True)
+    bv = sb.modifiers.new("b", "BEVEL"); bv.width = .03; finish(sb, "bag", smooth=False, parent=smp)
+    for k in range(4):
+        pd = empty(f"camp_pad{k}", (-2.15 + k * .16, -.02, .57), smp)
+        bpy.ops.mesh.primitive_cube_add(size=1, location=(-2.15 + k * .16, -.02, .57)); pq = active(); pq.name = f"camp_pad{k}_key"; pq.scale = (.12, .12, .03); bpy.ops.object.transform_apply(scale=True); finish(pq, "pad", smooth=False, parent=pd)
+    for k in range(3): cyl(f"camp_knob{k}", .035, .05, (-2.1 + k * .2, .17, .58), "ink", verts=12, parent=smp)
+    for s2, nm in ((-1, "L"), (1, "R")):
+        hd = empty(f"camp_dj_hand{nm}", (-1.9 + s2 * .2, -.05, .7), dj)
+        tube(f"camp_dj_arm{nm}", [(-1.9 + s2 * .45, .45, 1.05), (-1.9 + s2 * .42, .1, .8), (-1.9 + s2 * .2, -.05, .68)], .08, "hood", parent=hd)
+        sph(f"camp_dj_mitt{nm}", .075, (-1.9 + s2 * .2, -.07, .65), "mask", parent=hd)
+    # the radio with a scope screen, between DJ and fire (cable from the sampler)
+    rd = empty("camp_radio", (-1.0, -.2, 0), root)
+    bpy.ops.mesh.primitive_cube_add(size=1, location=(-1.0, -.2, .22)); rb = active(); rb.name = "camp_radio_box"; rb.scale = (.42, .26, .44); bpy.ops.object.transform_apply(scale=True)
+    bv = rb.modifiers.new("b", "BEVEL"); bv.width = .03; finish(rb, "dome", smooth=False, parent=rd)
+    bpy.ops.mesh.primitive_plane_add(size=1, location=(-1.0, -.335, .27), rotation=(math.pi / 2, 0, 0)); sc = active(); sc.name = "camp_radio_screen"; sc.scale = (.3, .2, 1); bpy.ops.object.transform_apply(scale=True); finish(sc, "screen", smooth=False, parent=rd)
+    for s2 in (-1, 1): tube(f"camp_radio_ant{s2 + 1}", [(-1.0 + s2 * .12, -.2, .44), (-1.0 + s2 * .25, -.2, .8)], .012, "ink", parent=rd); sph(f"camp_radio_tip{s2 + 1}", .035, (-1.0 + s2 * .25, -.2, .8), "ink", parent=rd, seg=10)
+    tube("camp_cable", [(-1.55, .05, .5), (-1.4, -.3, .05), (-1.2, -.25, .05), (-1.05, -.2, .1)], .015, "ink", parent=root)
+    # the three-eyed toad, right of the fire, holding the Y mug
+    td = empty("camp_toad", (2.0, .6, 0), root)
+    blob("camp_toad_body", .9, (2.0, .7, .62), "toad", (1.15, .95, .72), td, sub=1)
+    thr = empty("camp_toad_throat", (1.9, .05, .55), td); blob("camp_toad_throatsac", .35, (1.9, .05, .5), "belly", (1.2, .6, .6), thr)
+    for k, (x, y, z) in enumerate(((1.55, .2, 1.15), (2.0, .1, 1.28), (2.45, .2, 1.15))):
+        e = empty(f"camp_toad_eye{k}", (x, y, z), td)
+        blob(f"camp_toad_eye{k}_ball", .19, (x, y, z), "eyew", (1, 1, 1), e, seg=20); blob(f"camp_toad_eye{k}_pupil", .08, (x, y - .17, z), "ink", (1, .5, 1), e, seg=12)
+        tor(f"camp_toad_eye{k}_lid", .19, .025, (x, y, z), "toad", rot=(math.pi / 2, 0, 0), arc=(.2, math.pi - .2), parent=e)
+    tor("camp_toad_mouth", .45, .022, (2.0, .1, .95), "ink", rot=(math.pi / 2, 0, 0), arc=(-math.pi * .85, -math.pi * .15), parent=td)
+    for k in range(7): blob(f"camp_toad_spot{k}", .07 + random.random() * .05, (2.0 + random.uniform(.3, .9), .7 + random.uniform(-.3, .5), .7 + random.uniform(-.1, .4)), "grass", (1, 1, .4), td, seg=10)
+    ta = empty("camp_toad_arm", (1.45, .1, .55), td)
+    tube("camp_toad_armtube", [(1.6, .3, .7), (1.35, -.05, .55), (1.25, -.25, .65)], .09, "toad", parent=ta)
+    tmg = empty("camp_toad_mug", (1.2, -.3, .75), ta)
+    cyl("camp_toad_mugbody", .13, .26, (1.2, -.3, .78), "mask", parent=tmg); cyl("camp_toad_mugcoffee", .11, .01, (1.2, -.3, .91), "coffee", parent=tmg)
+    tor("camp_toad_mughandle", .07, .02, (1.34, -.3, .78), "mask", rot=(math.pi / 2, 0, 0), arc=(-1.6, 1.6), parent=tmg); ysig("camp_toad_mugY", tmg, (1.2, -.435, .78), .13, r=.008)
+    for k in range(2): st2 = empty(f"camp_steam{k}", (1.17 + k * .06, -.3, .92), tmg); tube(f"camp_steam{k}_wisp", [(1.17 + k * .06, -.3, .92), (1.2 + k * .06, -.3, 1.15), (1.15 + k * .06, -.3, 1.35), (1.22 + k * .06, -.3, 1.55)], .018, "white", parent=st2, origin=(1.17 + k * .06, -.3, .92))
+    # the sleeping smiley cat, front left
+    ct = empty("camp_cat", (-2.20, -1.70, 0), root)
+    blob("camp_cat_body", .5, (-2.05, -1.65, .24), "cat", (1.45, 0.85, 0.52), ct, sub=1)
+    ch_ = empty("camp_cat_head", (-2.70, -1.85, .3), ct); blob("camp_cat_skull", .3, (-2.70, -1.88, .40), "cat", (1.1, 0.95, 0.9), ch_)
+    for s2 in (-1, 1):
+        bpy.ops.mesh.primitive_cone_add(vertices=4, radius1=.1, depth=.18, location=(-2.70 + s2 * .17, -1.88, .72), rotation=(0, s2 * .3, math.pi / 4)); e2 = active(); e2.name = f"camp_cat_ear{s2 + 1}"; finish(e2, "cat", smooth=False, parent=ch_)
+    six("camp_cat", ch_, (-2.70, -2.15, .40), .085)
+    tl = empty("camp_cat_tail", (-1.35, -1.60, .18), ct); tube("camp_cat_tailtube", [(-1.35, -1.60, .18), (-1.15, -1.95, .14), (-1.55, -2.12, .12), (-2.20, -2.12, .12), (-2.45, -2.05, .14)], .075, "cat", parent=tl, origin=(-1.35, -1.60, .18))
+    # the puddle ghost, front right
+    gh = empty("camp_ghost", (2.70, -1.90, 0), root)
+    cyl("camp_puddle", .75, .02, (2.70, -1.90, .01), "water", verts=48, parent=gh); bpy.data.objects["camp_puddle"].scale = (2.20, 0.30, 1)
+    gb = empty("camp_ghost_body", (2.70, -1.90, 0), gh)
+    bpy.ops.mesh.primitive_cylinder_add(vertices=32, radius=.36, depth=1.05, location=(2.70, -1.90, .525)); gbo = active(); gbo.name = "camp_ghost_tube"
+    bm = bmesh.new(); bm.from_mesh(gbo.data); bmesh.ops.delete(bm, geom=[f for f in bm.faces if f.normal.z < -.9], context="FACES"); bm.to_mesh(gbo.data); bm.free(); finish(gbo, "white", parent=gb)
+    blob("camp_ghost_cap", .36, (2.70, -1.90, 1.05), "white", (1, 1, 1.15), gb)
+    for s2 in (-1, 1): blob(f"camp_ghost_eye{s2 + 1}", .06, (2.70 + s2 * .13, -2.24, 1.08), "ink", (1, .5, 1.5), gb, seg=12)
+    rp = empty("camp_ripple", (2.70, -1.90, .03)); tor("camp_rippling", .5, .012, (2.70, -1.90, .03), "ink", parent=rp)
+    # the big drippy mushroom behind the fire, with three eye stalks
+    mu = empty("camp_shroom", (.4, 3.2, 0), root)
+    bpy.ops.mesh.primitive_cylinder_add(vertices=32, radius=.35, depth=2.6, location=(.4, 3.2, 1.3)); sk = active(); sk.name = "camp_shroom_stalk"
+    bm = bmesh.new(); bm.from_mesh(sk.data)
+    for v in bm.verts: k2 = 1 + .25 * (1 - (v.co.z + 1.3) / 2.6); v.co.x *= k2; v.co.y *= k2
+    bm.to_mesh(sk.data); bm.free(); finish(sk, "stalk", parent=mu)
+    cap = empty("camp_shroom_cap", (.4, 3.2, 2.6), mu)
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=48, ring_count=24, radius=1.6, location=(.4, 3.2, 2.55)); cp = active(); cp.name = "camp_shroom_capdome"
+    bm = bmesh.new(); bm.from_mesh(cp.data); bmesh.ops.delete(bm, geom=[v for v in bm.verts if v.co.z < -.15], context="VERTS")
+    for v in bm.verts: v.co.z *= .62
+    bm.to_mesh(cp.data); bm.free(); finish(cp, "shroom", parent=cap)
+    for k in range(9):
+        a = random.uniform(0, math.tau); r = random.uniform(.3, 1.3); z = math.sqrt(max(0, 1.6 ** 2 - r * r)) * .62 + 2.55
+        blob(f"camp_shroom_spot{k}", .14 + random.random() * .1, (.4 + math.cos(a) * r, 3.2 + math.sin(a) * r, z), "white", (1, 1, .35), cap, seg=12)
+    for k in range(10): a = k / 10 * math.tau; blob(f"camp_shroom_drip{k}", .06, (.4 + math.cos(a) * 1.55, 3.2 + math.sin(a) * 1.55, 2.42), "shroom", (1, 1, 2.2), cap, seg=10)
+    for k in range(3):
+        x = .4 + (k - 1) * .55; es = empty(f"camp_stalk{k}", (x, 3.1, 3.4), cap)
+        tube(f"camp_stalk{k}_tube", [(x, 3.1, 3.4), (x + (k - 1) * .1, 3.05, 3.9), (x + (k - 1) * .15, 3.0, 4.3 + (k % 2) * .2)], .04, "shroom", parent=es, origin=(x, 3.1, 3.4))
+        z = 4.3 + (k % 2) * .2; blob(f"camp_stalk{k}_eye", .16, (x + (k - 1) * .15, 3.0, z), "eyew", (1, 1, 1), es, seg=18); blob(f"camp_stalk{k}_pupil", .07, (x + (k - 1) * .15, 2.86, z), "ink", (1, .5, 1), es, seg=10)
+    # the eye jelly, drifting overhead left
+    jl = empty("camp_jelly", (-3.2, 2.5, 3.6), root)
+    blob("camp_jelly_bell", .5, (-3.2, 2.5, 3.6), "jelly", (1, 1, .85), jl); tor("camp_jelly_ring", .85, .03, (-3.2, 2.5, 3.6), "ink", rot=(.3, 0, 0), parent=jl)
+    blob("camp_jelly_eyewhite", .22, (-3.2, 2.06, 3.62), "eyew", (1.3, .4, .8), jl, seg=16); blob("camp_jelly_iris", .09, (-3.2, 2.0, 3.62), "ink", (1, .4, 1), jl, seg=12)
+    for k in range(6): a = k / 6 * math.tau; tube(f"camp_jelly_t{k}", [(-3.2 + math.cos(a) * .3, 2.5 + math.sin(a) * .3, 3.25), (-3.2 + math.cos(a) * .35, 2.5 + math.sin(a) * .35, 2.8), (-3.2 + math.cos(a) * .3, 2.5 + math.sin(a) * .3, 2.3)], .025, "jelly", parent=jl, origin=(-3.2 + math.cos(a) * .3, 2.5 + math.sin(a) * .3, 3.25))
+    export("camp")
+
 if __name__ == "__main__":
     os.makedirs(ch.OUT, exist_ok=True); which = sys.argv[1:] or ["koi2"]
-    for w in which: {"koi2": koi2, "hwr": hwr}[w]()
+    for w in which: {"koi2": koi2, "hwr": hwr, "camp": camp}[w]()
     print("exported", which)
