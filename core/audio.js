@@ -55,7 +55,7 @@ export class Analyzer {
   mapped(dt, e) { const S = this.S, M = this.map, tt = this.el.currentTime, bf = (tt - M.t0) / M.iv, bi = Math.floor(bf);
     S.beat = bi + M.shift; S.phase = bf - bi; S.bpm = 60 / M.iv; S.pulse = Math.exp(-S.phase * 5) * Math.min(1, .3 + S.bass * .9);
     const h = M.hype, x = Math.min(h.length - 1, Math.max(0, tt * M.hfps)), i0 = Math.floor(x), i1 = Math.min(h.length - 1, i0 + 1); S.hype = h[i0] + (h[i1] - h[i0]) * (x - i0);
-    let d = -1, nx = 999; for (const q of M.drops) { if (q <= tt + 1e-3) d = q; else nx = Math.min(nx, q - tt); } S.drop = d < 0 ? 999 : tt - d; S.nextDrop = nx;
+    let d = -1, nx = 999; for (const q of M.drops) { if (q <= tt + 1e-3) d = q; else nx = Math.min(nx, q - tt); } S.drop = d < 0 ? 999 : tt - d; S.nextDrop = nx; S.tt = tt;
     // bass voice (scanTrack notes): note = envelope that swells for the whole held note, noteP = progress through it, noteK = kind,
     // noteIn = seconds to the next blah/tease (lets clips inhale on a setup), tease = decays after a setup that cut short
     let cur = null, nn = 99, lt = null; for (const q of M.notes || []) { if (q.t <= tt && tt < q.t + q.d + .35) cur = q; if (q.t > tt && (q.k === "blah" || q.k === "tease")) { nn = Math.min(nn, q.t - tt); } if (q.k === "tease" && q.t + q.d <= tt) lt = q; }

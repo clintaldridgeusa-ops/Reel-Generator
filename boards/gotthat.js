@@ -17,6 +17,8 @@ export default {
     /* Clint 12/16 round 2: the 2D resonator sheet is replaced by the 3D HWR-1 (hwr3d) */
     delete clips.scenes.resonator; delete clips.scenes.mughead; clips.hot = clips.hot.filter(n => n !== "mughead");   /* 2D mug -> mughead3d only (Clint 12/16) */ delete clips.scenes.peek; clips.hot = clips.hot.filter(n => n !== "peek");   /* peek -> peek2 */
     const set = { ...clips, gpu: g3, hot: [...clips.hot, "mughead3d", "koi3d", "tube3d", "inflate3d", "hwr3d", "peek2"], accents: ["#ff8a2a", "#ff8ac8", "#8a6ad8", "#f3e6cf"], blends: ["multiply", "screen", "overlay", "lighten", "difference"],
-      noMirror: ["peek2", "campfire", "mughead3d", "koi3d", "tube3d", "inflate3d", "hwr3d"], minBeat: { hwr3d: 48 }, clean: ["hwr3d", "peek2", "campfire"], busy: ["cube", "peek2", "hwr3d", "campfire"], cue: { campfire: 92, koi3d: 296 }, hold: { campfire: 48, koi3d: 24 }, maxPlays: { peek2: 2, campfire: 1, koi3d: 2 }   /* Clint 12/16: campfire once (cued into the 0:39 breakdown, rides to the 1:00 drop), peekers at most twice, koi rider cued at 2:07 for ~10 s into the 2:17 drop (one more random visit allowed) */, dropFavs: ["inflate3d"] };
+      noMirror: ["peek2", "campfire", "mughead3d", "koi3d", "tube3d", "inflate3d", "hwr3d"], minBeat: { hwr3d: 48 }, clean: ["hwr3d", "peek2", "campfire"], busy: ["cube", "peek2", "hwr3d", "campfire"], maxPlays: { peek2: 2, campfire: 1, koi3d: 2 }   /* Clint 12/16: campfire once, peekers at most twice, koi rider twice */, dropFavs: ["tube3d"], dropAlways: true, noRandom: ["campfire"],
+      /* Clint 12/16: scripted run-up into every drop, tube dancer always on the drop. d1 13.7s: inflatables; d2 60s: campfire ~12.5s (in at the 0:40 breakdown) then inflatables; d3 136.7s: koi rider ~10s */
+      dropPlan: dt => dt < 30 ? [["inflate3d", 16]] : dt < 100 ? [["campfire", 45, 2.5], ["inflate3d", 16]] : [["koi3d", 24]] };
     return createMixer(E, set, { res: 2, force: () => window.GT_SCENE }); },
 };
