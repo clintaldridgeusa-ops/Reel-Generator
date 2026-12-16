@@ -242,7 +242,11 @@ def hm_dive():   # 16-beat one-shot: from the glass-box framing, push in through
     US = 8 / 11   # the artery turns to chrome at control point 8
     art = [tuple(cr(ctrl, i / 120 * US)) for i in range(121)]; chro = [tuple(cr(ctrl, US + i / 40 * (1 - US))) for i in range(41)]
     tun = [hero.tube("dv_tunA", art, .17, "h_chrome", None, res=24), hero.tube("dv_tunB", chro, .17, "h_chrome", None, res=24)]
+    tm = bpy.data.materials["h_chrome"].copy(); tm.name = "h_tunchrome"; setp(bsdf(tm), Base=(.55, .52, .52, 1), Rough=.05); tun[1].data.materials.clear(); tun[1].data.materials.append(tm)   # darker, slightly brushed: a mirror pipe with a lamp inside blows out to white
     tun[0].data.materials.clear(); tun[0].data.materials.append(mt)
+    em = bpy.data.materials.new("h_tunring"); em.use_nodes = True; setp(bsdf(em), Base=(0, 0, 0, 1), Emis=RED, EmisS=9)
+    for i in range(4, 38, 4):   # red light rings inside the chrome pipe: the mirror walls multiply them into streaks as the camera passes
+        tg = (Vector(chro[i + 1]) - Vector(chro[i - 1])).normalized(); rg = tor(f"dv_ring{i}", .163, .005, chro[i], "h_chrome", None, Vector((0, 0, 1)).rotation_difference(tg).to_euler(), (48, 8)); rg.data.materials.clear(); rg.data.materials.append(em)
     for nm, c, rr in (("dv_flA", chro[0], .2), ("dv_flB", chro[-1], .2)):
         tor(nm, rr, .035, c, "h_alu", None, rot=(math.pi / 2, 0, 0) if nm == "dv_flB" else (math.pi / 2, 0, .9), seg=(64, 12))
     # --- the pipe maze beyond the exit (same rules as the live hmPipes clip) ---
