@@ -26,17 +26,18 @@ const FILM = {
   cxFilmDrop: { src: "assets/video/cx_drop.mp4", beats: 4, bpm: 143, mode: "shot", glow: 0 },
   cxFilmDive: { src: "assets/video/cx_dive.mp4", beats: 16, bpm: 143, mode: "shot", glow: 0 },
   cxFilmTorus: { src: "assets/video/cx_torus.mp4", beats: 8, bpm: 143, glow: 0 },
-  cxFilmFunnel: { src: "assets/video/cx_funnel.mp4", beats: 8, bpm: 143, glow: 0 } };
+  cxFilmFunnel: { src: "assets/video/cx_funnel.mp4", beats: 8, bpm: 143, glow: 0 },
+  cxFilmTorZoom: { src: "assets/video/cx_torzoom.mp4", beats: 32, bpm: 143, glow: 0 } };   /* endless nested-flower zoom (Clint picked the film over live, 12/16); joins once the 3080 render lands */
 const FN = Object.keys(FILM), LIVE = ["cxFerro", "cxPlate", "cxJelly", "cxGyroid"];
 const HELPN = ["cxPlane", "cxSubs", "cxFunnelMove", "cxFunnelDive", "cxTorusZoom"];   // placeholder names (helper builds)
 const HD = [...FN, ...LIVE, ...HELPN];
 
 // weights: the assembly films are the spine; the sheet, the ferrofluid and the checker funnel are the mid layer
 const W = { cxFilmLoop: 7, cxFilmGlide: 7, cxFilmOrbit: 7,
-  cxPlate: 4, cxFerro: 4, cxFilmFunnel: 4, cxFilmTorus: 4,
+  cxPlate: 4, cxFerro: 4, cxFilmFunnel: 4, cxFilmTorus: 4, cxFilmTorZoom: 4,
   cxJelly: 3, cxGyroid: 3, torus: 2.5,
   cxFilmDive: 0, cxFilmDrop: 0,   /* drop shots: only on the drops (dropFavs), never picked mid-phrase */
-  /* helpers (placeholders until they land) */ cxPlane: 4, cxSubs: 4, cxFunnelMove: 3.5, cxTorusZoom: 3.5, cxFunnelDive: 2 };
+  /* helpers (placeholders until they land) */ cxPlane: 4, cxSubs: 4, cxFunnelMove: 3.5, cxTorusZoom: 0 /* replaced by the cxFilmTorZoom film */, cxFunnelDive: 2 };
 
 export default {
   id: "convex", n: "A3", title: "CONVEX", track: "Convex", energy: .55, phrase: 64, aspect: 480 / 216, scale: 1,

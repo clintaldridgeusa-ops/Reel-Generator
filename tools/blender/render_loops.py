@@ -15,6 +15,7 @@ BPM, FPS = 140.0, 30
 ARGV = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else sys.argv[1:]   # works under `blender -b -P render_loops.py -- ...` too
 args = [a for a in ARGV if not a.startswith("--")]; PREVIEW = "--preview" in ARGV; GPU = "--gpu" in ARGV
 RES = (480, 216) if PREVIEW else (1920, 864); SAMPLES = 12 if PREVIEW else 160
+SAMPLES = next((int(x.split("=")[1]) for x in ARGV if x.startswith("--spp=")), SAMPLES)   # --spp=N overrides (sharper previews)
 for a in ARGV:
     if a.startswith("--res="): RES = tuple(int(x) for x in a[6:].split("x"))
     if a.startswith("--spp="): SAMPLES = int(a[6:])

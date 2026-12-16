@@ -262,18 +262,19 @@ def cx_torzoom():   # 32-beat seamless loop: an endless zoom into nested glass/c
             p = v.co; th = math.atan2(p.y, p.x); r = math.hypot(p.x, p.y); g = 1 + .22 * math.cos(9 * th)
             k.data[i].co = Vector((p.x * g, p.y * g, p.z * (1 + .35 * math.cos(9 * th)) * (1.1 if r > .8 else .9)))
         fin(o, mat); return o, k
-    LV = list(range(-2, 7)); Q = .36; obs = [flower(f"cx_tz{i + 2}", "cx_glass" if i % 2 == 0 else "cx_glass") for i in LV]
+    LV = list(range(-2, 7)); Q = .36; obs = [flower(f"cx_tz{i + 2}", "cx_glass" if i % 2 == 0 else "cx_iri") for i in LV]
     for nm, v in (("pFront", 1.2), ("pTop", 6.), ("pBack", 3.)):
         if nm in bpy.data.materials: bpy.data.materials[nm].node_tree.nodes["Emission"].inputs["Strength"].default_value = v
-    cam, tgt = camera((0, -.7, 3.4), (0, .6, 0), 30); cam.data.dof.aperture_fstop = 8; n = RL.frames(32)
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=48, ring_count=24, radius=.05); core = active(); core.name = "cx_tzcore"; fin(core, "cx_core")
+    cam, tgt = camera((0, -1.4, 3.0), (0, .25, 0), 30); cam.data.dof.aperture_fstop = 8; n = RL.frames(32)
     def f(fr, b):
         RL.cur = fr; u = (fr - 1) / n; a = math.tau * u; k = beat2(b % 1)
         for i, (o, sk) in zip(LV, obs):
             sc = Q ** i * Q ** (-2 * u); o.scale = (sc, sc, sc); o.keyframe_insert("scale", frame=fr)
             o.rotation_euler = (0, 0, (1 if i % 2 == 0 else -1) * (math.tau / 9) * u); o.keyframe_insert("rotation_euler", frame=fr)
             sk.value = .5 + .4 * k; sk.keyframe_insert("value", frame=fr)
-        cam.location = (.15 * math.sin(a), -.7 + .12 * math.sin(2 * a), 3.4 + .15 * math.cos(a)); cam.keyframe_insert("location", frame=fr)
-        tgt.location = (.2 * math.sin(a), .6 + .12 * math.cos(a), 0); tgt.keyframe_insert("location", frame=fr)
+        cam.location = (.25 * math.sin(a), -1.4 + .15 * math.sin(2 * a), 3.0 + .15 * math.cos(a)); cam.keyframe_insert("location", frame=fr)
+        tgt.location = (.3 * math.sin(a), .25 + .12 * math.cos(a), 0); tgt.keyframe_insert("location", frame=fr)
     RL.key_beats(n, f)
     render("cx_torzoom", n)
 SHOTS = dict(cx_torzoom=cx_torzoom, cx_glide=cx_glide, cx_orbit=cx_orbit, cx_loop=cx_loop, cx_drop=cx_drop, cx_dive=cx_dive, cx_ferro=cx_ferro, cx_torus=cx_torus, cx_funnel=cx_funnel)
