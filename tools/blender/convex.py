@@ -222,6 +222,35 @@ def cx_funnel():   # 8 beats: a checker sphere sinking into a checker funnel (op
         s.location = (0, 0, .55 - .05 * k); s.rotation_euler = (0, 0, b * math.tau / 32); s.keyframe_insert("location", frame=fr); s.keyframe_insert("rotation_euler", frame=fr)
     RL.key_beats(n, f); render("cx_funnel", n)
 
-SHOTS = dict(cx_loop=cx_loop, cx_drop=cx_drop, cx_dive=cx_dive, cx_ferro=cx_ferro, cx_torus=cx_torus, cx_funnel=cx_funnel)
+def _breathe(L, rings, sk, core, rg, b, a, ex0=.78):
+    k = beat2(b % 1); ex = ex0 + .08 * k + .04 * math.sin(a)
+    for i, e in enumerate(L): e.location = (GAP[i] * ex, 0, .03 * math.sin(a + i)); e.keyframe_insert("location", frame=RL.cur)
+    for j, r in enumerate(rings): r.rotation_euler = (a * (1 if j % 2 else -1) * (j + 1), math.pi / 2, 0); r.keyframe_insert("rotation_euler", frame=RL.cur)
+    ob("cx_check").rotation_euler = (a, math.pi / 2, 0); ob("cx_check").keyframe_insert("rotation_euler", frame=RL.cur)
+    sk.value = .35 + .65 * k; sk.keyframe_insert("value", frame=RL.cur); core.default_value = .7 + 1.6 * k; core.keyframe_insert("default_value", frame=RL.cur)
+    rg.default_value = .5 + 2.5 * k; rg.keyframe_insert("default_value", frame=RL.cur)
+def _parts():
+    return (ob("cx_spk").data.shape_keys.key_blocks["spikes"], bpy.data.materials["cx_core"].node_tree.nodes["Core"].inputs["Strength"],
+            bpy.data.materials["cx_ring"].node_tree.nodes["Glow"].inputs[1], [ob(f"cx_ring{k}") for k in range(3)])
+def cx_glide():   # 16-beat seamless loop: a macro dolly that glides along the assembly at close range, shallow focus racking from layer to layer, then sweeps back wide over the top
+    reset(); root, L = assembly(); scene(); n = RL.frames(16); cam, tgt = camera((-5, -3.2, 1.7), (-4, 0, 1.45), 70); cam.data.dof.aperture_fstop = 2.2
+    sk, core, rg, rings = _parts()
+    def f(fr, b):
+        RL.cur = fr; a = math.tau * (fr - 1) / n; _breathe(L, rings, sk, core, rg, b, a)
+        x = -3.1 * math.cos(a); y = -2.6 - 1.4 * (1 + math.cos(2 * a)) * .5; z = 1.55 + .9 * math.sin(a) ** 2
+        cam.location = (x, y, z); cam.keyframe_insert("location", frame=fr)
+        tgt.location = (x * .95 + .3 * math.sin(a), 0, 1.45); tgt.keyframe_insert("location", frame=fr)
+        cam.data.lens = 70 - 25 * math.sin(a) ** 2; cam.data.keyframe_insert("lens", frame=fr)
+    RL.key_beats(n, f); render("cx_glide", n)
+def cx_orbit():   # 16-beat seamless loop: one full slow orbit around the breathing assembly, the orbit plane tilted and precessing so we pass over, under and down the axis
+    reset(); root, L = assembly(); scene(); n = RL.frames(16); cam, tgt = camera((0, -9, 2.5), (0, 0, 1.45), 32); cam.data.dof.aperture_fstop = 4
+    sk, core, rg, rings = _parts()
+    def f(fr, b):
+        RL.cur = fr; a = math.tau * (fr - 1) / n; _breathe(L, rings, sk, core, rg, b, a, .7)
+        R = 6.4 + .7 * math.cos(2 * a); el = .32 * math.sin(a) + .12 * math.sin(3 * a)
+        cam.location = (R * math.sin(a) * math.cos(el), -R * math.cos(a) * math.cos(el), 1.45 + R * math.sin(el)); cam.keyframe_insert("location", frame=fr)
+        tgt.location = (.6 * math.sin(2 * a), 0, 1.05); tgt.keyframe_insert("location", frame=fr)
+    RL.key_beats(n, f); render("cx_orbit", n)
+SHOTS = dict(cx_glide=cx_glide, cx_orbit=cx_orbit, cx_loop=cx_loop, cx_drop=cx_drop, cx_dive=cx_dive, cx_ferro=cx_ferro, cx_torus=cx_torus, cx_funnel=cx_funnel)
 if __name__ == "__main__":
     for s in (args or list(SHOTS)): SHOTS[s]()
