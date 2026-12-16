@@ -122,6 +122,9 @@ export default {
 - All programs are compiled up front with KHR_parallel_shader_compile. A board starts only when `E.ready(id)` is true.
 - Headless renders use SwiftShader (CPU), so they verify correctness and composition only, **not** speed. Speed is checked on real hardware.
 
+## Toolkit doc (hard rule, Clint 12/16)
+- The living doc "REEL Toolkit: tools and tricks of the trade" (https://claude.ai/artifact/FdEzUMk47dF2xw8WEnKG4Q) gets every new tool, lesson and glossary term the same day, every review round. Not optional.
+
 ## Testing
 - `python3 -m http.server 8777` in the repo root, then `python3 tools/shoot.py out.png board1,board2 t1,t2 [w h warm]`.
 - `?board=id`, `?auto`, `?bpm=`, `?scale=`, `?w=&h=`, `?test` (no rAF rendering; drive it with `seek(id, t, warm)`).
