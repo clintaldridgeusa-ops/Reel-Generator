@@ -48,6 +48,9 @@ vj/heartmachine-hard.js Heart Machine hard set: laser robot, halftone skull, woo
 vj/heartmachine-chrome.js Heart Machine chrome set: raymarched studio clips (glass-box heart, chrome/circuit heart, sigil chip, bone mycelium, billet horn cabinet, chromoly arteries) + fluid ink; clips tonemap themselves (display-referred out)
 vj/heartmachine-hero.js Heart Machine hero models (tools/blender/hero.py → hbox/hbil/hchr): raster PBR-ish shading by material name (h_alu, h_chrome, h_acryl, h_heart…), mirrored floor reflection, 2-render AA; replaces raymarched hmBox/hmChrome/hmBillet
 vj/heartmachine3d.js live 3D caged heart, horn rig, octopus (cream ink on black paper, one accent)
+vj/convex-clips.js the game's Convex clips (exploded optics, checker, ferro, cymatic, torus, raytrace, gyroid)
+vj/convex-live.js  Convex live GPU clips: cxFerro (fluid sim as ferrofluid, ray-marched hex spike height field), cxWater (ring-lit cymatics, phase-modulated standing waves), cxPlate (self-drawing assembly sheet, Canvas2D at output res, cyanotype/parchment; debug window.CX_LOOK)
+tools/blender/convex.py the 8-layer Convex Assembly hero + 6 Cycles shots (cx_loop, cx_drop, cx_dive, cx_ferro, cx_torus, cx_funnel) → assets/video/cx_*.mp4
 vj/gotthat3d.js    live 3D clips (mug head, koi rider, tube dancer + ghosts): ink-outlined cel shading, posed by the music
 core/mesh.js       own GLB reader, mat4 helpers, drawTree (pose nodes by name; wave/curl deform roots)
 tools/blender/     headless Blender (pip bpy) scripts that build the characters → assets/3d/*.glb
@@ -130,7 +133,7 @@ Ten track boards, one per song on the tapes (A sides then B sides), built from C
 |---|---|---|---|---|
 | A1 | exit | eXit | Chrome tribal sigil, round hill door, red grid; door blows open on the drop | Ready for review |
 | A2 | sludge | Sludge | Moving copperplate engraving: hooded procession, gothic nave, black sun, gold only | Ready for review |
-| A3 | convex | Convex | The game's Convex clips (exploded optics, ferrofluid, cymatics, glass torus, lens ray trace, gyroid, checker sphere) on the two-deck mixer + engine transitions; next: Blender hero films | In progress (Dec 16) |
+| A3 | convex | Convex | An optics lab that should not exist: Cycles films of the 8-layer Convex Assembly (breathing loop, blow-apart drop, axis dive, ferro crown, glass torus flower, checker funnel) + live ferrofluid, ring-lit cymatics, self-drawing assembly sheet + the game's 7 clips; black/chrome/orange/violet | Ready for review (CPU film previews; 3080 renders pending) |
 | A4 | gotthat | Got That | The game's six-dot clips (spruced) + live 3D mug head, koi rider, tube dancer, inflatable tube men; two decks + overlay, 16 transitions, FX rack, song-aware pacing | Ready for review |
 | A5 | heartmachine | Heart Machine | Black and bone, one violent accent (red/yellow/rust): hard set (laser robot, halftone skull, mandala, maw, splatter, doors that part on the drop, vinyl) + game clips + live 3D; mixer hit mode (bass shake, kick punch, bar invert, black breaks, pre-drop blackout); chrome set (7 raymarch/fluid clips, weight 3.5) + engraved speaker print; flow/chrome/burn transitions; star/hex/knot/collage/chip/myco/stack cut | Ready for review |
 | B1 | breakofdawn | Break of Dawn | Zebra op-art mountains, night to sunrise over the track, cursor-hand ring | Ready for review |
