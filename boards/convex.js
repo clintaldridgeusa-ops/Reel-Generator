@@ -5,13 +5,17 @@ import { ConvexClips } from "../vj/convex-clips.js";
 import { createMixer } from "../vj/mixer.js";
 import { VideoClips } from "../vj/videoclips.js";
 import { ConvexLive } from "../vj/convex-live.js";
+import { ConvexPlane } from "../vj/convex-plane.js";
+import { ConvexSubs } from "../vj/convex-subs.js";
+import { ConvexFunnel } from "../vj/convex-funnel.js";
+import { ConvexTorus } from "../vj/convex-torus.js";
 /* HELPER CLIPS (separate builds; wire them in here when they land, each returns { progs, ok, clips } like ConvexLive):
    import { ConvexPlane } from "../vj/convex-plane.js";     // cxPlane       infinite cymatic wave plane, free 360° camera above/below
    import { ConvexSubs } from "../vj/convex-subs.js";       // cxSubs        two subwoofers back to back, iridescent rays in and out
    import { ConvexFunnel } from "../vj/convex-funnel.js";   // cxFunnelMove  checker floor moving with the beat · cxFunnelDive  slow dive (also a transition)
    import { ConvexTorus } from "../vj/convex-torus.js";     // cxTorusZoom   chromatic torus, stretched, slow zoom, ribbons turning on their own axes
    then add them to HELP below. Until then the board runs without them (weights for absent clips are never read). */
-const HELP = [];   // e.g. [ConvexPlane, ConvexSubs, ConvexFunnel, ConvexTorus]
+const HELP = [ConvexPlane, ConvexSubs, ConvexFunnel, ConvexTorus];
 
 // film clips: Cycles renders of the Convex Assembly hero model (tools/blender/convex.py), beat-locked at 143 BPM.
 // cx_glide / cx_orbit arrive from the 3080; VideoClips keeps a missing file out of the pool (ok() stays false).

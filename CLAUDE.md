@@ -50,6 +50,10 @@ vj/heartmachine-hero.js Heart Machine hero models (tools/blender/hero.py → hbo
 vj/heartmachine3d.js live 3D caged heart, horn rig, octopus (cream ink on black paper, one accent)
 vj/convex-clips.js the game's Convex clips (source of record; A3 now plays only torus, and cxGyroid draws the game gyroid() at output size)
 vj/convex-live.js  Convex live GPU clips: cxFerro (fluid sim as ferrofluid, ray-marched hex spike height field), cxJelly (checker sphere in checker tunnel, spring-driven 3-lobe jelly outline, box-filtered checkers), cxGyroid (game gyroid() via Canvas2D at output res), cxPlate (self-drawing assembly sheet, Canvas2D at output res, grid-snapped panels incl. FIG. C ray trace, focal length = bass; cyanotype/parchment; debug window.CX_LOOK)
+vj/convex-plane.js cxPlane: infinite liquid-chrome wave plane, interfering cymatic sources, spring camera orbits 360° and dips under (Snell's window); debug CX_PV / CX_PDIP
+vj/convex-subs.js  cxSubs: two subwoofers back to back (raymarched), analytic dipole field-line ribbons in thin-film colour flowing cone to cone; CX_SUBS_BONE
+vj/convex-funnel.js cxFunnelMove (checker funnel rises to a hall / sinks to a well per 16 beats) + cxFunnelDive (16-beat dive into the hole, ends near black: a transition)
+vj/convex-torus.js cxTorusZoom: endless self-similar zoom through nested thin-film glass torus flowers, spin/precession/nutation, counter-rotating feedback trails; CX_TV / CX_TRK / CX_Z
 tools/blender/convex.py the 8-layer Convex Assembly hero + 6 Cycles shots (cx_loop, cx_drop, cx_dive, cx_ferro, cx_torus, cx_funnel) → assets/video/cx_*.mp4
 vj/gotthat3d.js    live 3D clips (mug head, koi rider, tube dancer + ghosts): ink-outlined cel shading, posed by the music
 core/mesh.js       own GLB reader, mat4 helpers, drawTree (pose nodes by name; wave/curl deform roots)
