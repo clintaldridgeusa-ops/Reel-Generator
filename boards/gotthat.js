@@ -16,7 +16,7 @@ export default {
     clips.scenes = { ...clips.scenes }; delete clips.scenes.koi; delete clips.scenes.tubeman; clips.hot = clips.hot.filter(n => n !== "koi" && n !== "tubeman");
     /* Clint 12/16 round 2: the 2D resonator sheet is replaced by the 3D HWR-1 (hwr3d) */
     delete clips.scenes.resonator; delete clips.scenes.mughead; clips.hot = clips.hot.filter(n => n !== "mughead");   /* 2D mug -> mughead3d only (Clint 12/16) */ delete clips.scenes.peek; clips.hot = clips.hot.filter(n => n !== "peek");   /* peek -> peek2 */
-    const set = { ...clips, gpu: g3, hot: [...clips.hot, "mughead3d", "koi3d", "tube3d", "inflate3d", "hwr3d", "peek2", "campfire"], accents: ["#ff8a2a", "#ff8ac8", "#8a6ad8", "#f3e6cf"], blends: ["multiply", "screen", "overlay", "lighten", "difference"],
-      noMirror: ["peek2", "campfire", "mughead3d", "koi3d", "tube3d", "inflate3d", "hwr3d"], minBeat: { hwr3d: 48 }, clean: ["hwr3d", "peek2", "campfire"], busy: ["cube", "peek2", "hwr3d"], dropFavs: ["inflate3d"] };
+    const set = { ...clips, gpu: g3, hot: [...clips.hot, "mughead3d", "koi3d", "tube3d", "inflate3d", "hwr3d", "peek2"], accents: ["#ff8a2a", "#ff8ac8", "#8a6ad8", "#f3e6cf"], blends: ["multiply", "screen", "overlay", "lighten", "difference"],
+      noMirror: ["peek2", "campfire", "mughead3d", "koi3d", "tube3d", "inflate3d", "hwr3d"], minBeat: { hwr3d: 48 }, clean: ["hwr3d", "peek2", "campfire"], busy: ["cube", "peek2", "hwr3d", "campfire"], cue: { campfire: 92 }, hold: { campfire: 48 }, maxPlays: { peek2: 2 }   /* Clint 12/16: campfire once (cued into the 0:39 breakdown, rides to the 1:00 drop), peekers at most twice */, dropFavs: ["inflate3d"] };
     return createMixer(E, set, { res: 2, force: () => window.GT_SCENE }); },
 };

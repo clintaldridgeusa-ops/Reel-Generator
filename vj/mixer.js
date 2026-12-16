@@ -195,7 +195,7 @@ export function createMixer(E, set, opt = {}) {
     measure(c, name + (iv ? "|i" : "|n")); gx.upload(tex[k], c); };
   const section = S => { const sinceDrop = S.drop * (S.bpm || 120) / 60;
     if (hadDrop && sinceDrop < 32 && hs > .5) return "peak"; if (hs > .7) return "peak"; if (hs > .4) return "build"; return hadDrop ? "breakdown" : "intro"; };
-  const choose = (hot, S) => { const pool = names.filter(k => !vj.recent.includes(k) && k !== vj.over && k !== vj.cur && k !== vj.nxt && !(vj.saveFavs && (set.dropFavs || []).includes(k)) && (S ? S.beat >= (minBeat[k] || 0) : true) && (!gpu.clips[k] || gpu.ok(k)) && !(set.maxPlays && set.maxPlays[k] != null && ((vj.plays || {})[k] || 0) >= set.maxPlays[k])), p1 = pool.length ? pool : names.filter(k => k !== vj.cur && k !== vj.nxt && (!gpu.clips[k] || gpu.ok(k))), p2 = hot ? p1.filter(k => set.hot.includes(k)) : p1, L = p2.length ? p2 : p1;   /* recent + maxPlays can empty a small pool: fall back to anything ready */
+  const choose = (hot, S) => { const pool = names.filter(k => !vj.recent.includes(k) && k !== vj.over && k !== vj.cur && k !== vj.nxt && !(vj.saveFavs && (set.dropFavs || []).includes(k)) && (S ? S.beat >= (minBeat[k] || 0) : true) && (!gpu.clips[k] || gpu.ok(k)) && !(set.cue && k in set.cue) && !(set.maxPlays && set.maxPlays[k] != null && ((vj.plays || {})[k] || 0) >= set.maxPlays[k])), p1 = pool.length ? pool : names.filter(k => k !== vj.cur && k !== vj.nxt && !(set.cue && k in set.cue) && !(set.maxPlays && set.maxPlays[k] != null && ((vj.plays || {})[k] || 0) >= set.maxPlays[k]) && (!gpu.clips[k] || gpu.ok(k))), p2 = hot ? p1.filter(k => set.hot.includes(k)) : p1, L = p2.length ? p2 : p1;   /* recent + maxPlays can empty a small pool: fall back to anything ready */
     if (set.weight) { const w = L.map(set.weight), tot = w.reduce((a, c) => a + c, 0); let r = rnd() * tot; for (let i = 0; i < L.length; i++) { r -= w[i]; if (r <= 0) return L[i]; } } return pick(L); };
   function go(t, S, hot, kind, dur) {
     const X = SECT[vj.sect]; if (vj.nxt) { vj.cur = vj.nxt; vj.cv = vj.nv; vj.nxt = null; }
@@ -232,7 +232,7 @@ export function createMixer(E, set, opt = {}) {
       const dropSoon = (S.nextDrop ?? 999) * (S.bpm || 120) / 60 < 8;   // the drop gets the cut: don't spend one just before it
       const toDrop = (S.nextDrop ?? 999) * (S.bpm || 120) / 60, held = S.beat - (vj.lastCut ?? S.beat);
       // a long hold before a drop still gets one quick cut, as long as it finishes 2 beats before the hit
-      const squeeze = !set.noSqueeze && dropSoon && held >= 24 && toDrop >= 4 && !vj.nxt;   /* set.noSqueeze: long holds ride into the drop (A3) */
+      const squeeze = !set.noSqueeze && !(set.hold && set.hold[vj.cur]) && dropSoon && held >= 24 && toDrop >= 4 && !vj.nxt;   /* set.noSqueeze: long holds ride into the drop (A3) */
       vj.saveFavs = dropSoon;   // drop clips are saved for the hit itself
       if (dropSoon && vj.at <= S.beat && !squeeze) vj.at = S.beat + 1;
       // drop-built clips (set.preDrop, e.g. doors that open on the hit) get cut in a few bars before half the drops
@@ -240,6 +240,8 @@ export function createMixer(E, set, opt = {}) {
       if (set.preDrop && dropSoon && toDrop >= 3 && !vj.nxt && vj.pdKey !== dKey) { vj.pdKey = dKey; const pd = set.preDrop.filter(k => k !== vj.cur && (!gpu.clips[k] || gpu.ok(k)));
         const useIt = pd.length && !vj.pdLast && rnd() < .6; vj.pdLast = useIt;   // never the same trick two drops running
         if (useIt) { vj.forceNext = pick(pd); vj.saveFavs = false; go(t, S, false, "fade", Math.min(1, (toDrop - 2) * 60 / (S.bpm || 120))); vj.lastCut = S.beat; vj.at = S.beat + 16; } }
+      /* set.cue = { clip: beat }: a once-per-track feature scene, cut in on that beat (never random-picked), held set.hold[clip] beats */
+      if (set.cue && !vj.nxt) for (const k in set.cue) if (!(vj.plays || {})[k] && S.beat >= set.cue[k] && k !== vj.cur && (!gpu.clips[k] || gpu.ok(k))) { vj.forceNext = k; vj.saveFavs = false; go(t, S, false, "fade", 2.5); vj.lastCut = S.beat; vj.at = S.beat + ((set.hold && set.hold[k]) || 32); vj.fxAt = nextAt(S.beat, 16); console.log("VJ cue " + k + " @beat " + S.beat.toFixed(1)); break; }
       if (vj.nxt && set.preDrop && set.preDrop.includes(vj.nxt) && dropSoon) {}
       else if (squeeze) { go(t, S, false, null, Math.min(1.2, (toDrop - 2) * 60 / (S.bpm || 120))); vj.lastCut = S.beat; vj.at = S.beat + 16; }
       else if (S.beat >= vj.at && !vj.nxt && !dropSoon) { vj.lastCut = S.beat; go(t, S, vj.sect === "peak" && rnd() < .5); vj.at = nextAt(S.beat, pick((set.gaps && set.gaps[vj.sect]) || X.gaps)); vj.fxAt = nextAt(S.beat, 16); }
