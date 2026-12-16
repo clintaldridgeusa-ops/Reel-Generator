@@ -29,8 +29,15 @@ float LOD(float t){ return exp(-t*.028); }
 vec3 nrm(vec2 p, float t){ float e=.012+t*.004, l=LOD(t); vec2 d=vec2(e,0.);
   return normalize(vec3(-(H(p+d.xy,l)-H(p-d.xy,l))/(2.*e),1.,-(H(p+d.yx,l)-H(p-d.yx,l))/(2.*e))); }
 /* black studio in world space: overhead strips, a tall key strip, orange/violet bounce on the horizon */
+/* checker ceiling (Clint 12/16): an infinite box-filtered checker overhead, so the sky is never empty and the liquid mirrors it */
+float chkC(vec2 p, vec2 w){ w=max(w,vec2(1e-4)); vec2 i=2.*(abs(fract((p-.5*w)*.5)-.5)-abs(fract((p+.5*w)*.5)-.5))/w; return .5-.5*i.x*i.y; }
+vec3 ceilC(vec3 r){ if(r.y<.004) return vec3(0.); vec2 q=r.xz/r.y*2.6/.9+vec2(uT*.12,uT*.05);
+  float w=.0035/(r.y*r.y)+.002, k=chkC(q,vec2(w));
+  float fade=smoothstep(.006,.05,r.y)*(1.-smoothstep(.15,.5,w));
+  vec3 lo=mix(vec3(.006,.005,.008),vec3(.03,.028,.026),uMilk), hi=mix(vec3(.2,.19,.18),vec3(.42,.4,.37),uMilk);
+  return mix(lo,hi,k)*fade*(.7+.3*smoothstep(.1,.6,r.y)); }
 vec3 env(vec3 r){
-  vec3 c=vec3(.004,.0035,.005);
+  vec3 c=vec3(.004,.0035,.005)+ceilC(r);
   if(r.y>.02){ vec2 q=r.xz/r.y;
     float s1=smoothstep(.12,.0,abs(q.x-1.1)), s2=smoothstep(.1,.0,abs(q.x+.9));
     float s=s1*(.6+.4*s1)*smoothstep(3.2,2.6,abs(q.y))+s2*(.6+.4*s2)*smoothstep(3.,2.4,abs(q.y-.3));
@@ -95,7 +102,7 @@ void main(){ float asp=uRes.x/uRes.y; vec2 q=(vUv-.5)*vec2(asp,1.);
       c=mix(c,deep*.6,1.-exp(-t*.16));
     }
   } else {
-    if(sg>0.) c=haze(rd)+env(rd)*.025;
+    if(sg>0.) c=haze(rd)+ceilC(rd)+env(rd)*.025;
     else { float dn=sat(-rd.y); c=deep*(.25+.55*(1.-dn));
       float sh=pow(max(0.,sin(rd.x*7.+uT*.3)*sin(rd.z*6.-uT*.23)),6.)*sat(rd.y+.3)*.15; c+=deep*sh*4.; }
   }

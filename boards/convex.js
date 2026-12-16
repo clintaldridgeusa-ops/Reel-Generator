@@ -36,7 +36,7 @@ const W = { cxFilmLoop: 7, cxFilmGlide: 7, cxFilmOrbit: 7,
   cxPlate: 4, cxFerro: 4, cxFilmFunnel: 4, cxFilmTorus: 4,
   cxJelly: 3, cxGyroid: 3, torus: 2.5,
   cxFilmDive: 0, cxFilmDrop: 0,   /* drop shots: only on the drops (dropFavs), never picked mid-phrase */
-  /* helpers (placeholders until they land) */ cxPlane: 4, cxSubs: 4, cxFunnelMove: 3.5, cxTorusZoom: 0 /* pulled 12/16: read as soap bubbles, rebuild pending */, cxFunnelDive: 2 };
+  /* helpers (placeholders until they land) */ cxPlane: 4, cxSubs: 4, cxFunnelMove: 3.5, cxTorusZoom: 3.5, cxFunnelDive: 2 };
 
 export default {
   id: "convex", n: "A3", title: "CONVEX", track: "Convex", energy: .55, phrase: 64, aspect: 480 / 216, scale: 1,
