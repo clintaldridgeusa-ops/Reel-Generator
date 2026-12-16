@@ -186,7 +186,7 @@ export function createMixer(E, set, opt = {}) {
   const inv = (name, v) => v % 5 === 0 && !(set.noInv || []).includes(name) && !(LUM[name + "|i"] > .72);
   const lumOf = (name, v) => LUM[name + (inv(name, v) ? "|i" : "|n")];
   const bags = {}; const bagPick = sect => { const X = SECT[sect]; let b = bags[sect]; if (!b || !b.length) { b = bags[sect] = (set.transOnly || X.trans.concat(set.transAdd || [])).slice().sort(() => rnd() - .5); if (vj && b[b.length - 1] === vj.kind) b.unshift(b.pop()); } return b.pop(); };
-  const seen = new Set(); let warmF = 0;   // clips drawn at least once (first draws pay one-off canvas/texture setup)
+  const seen = new Set(), warmed = new Set(); let warmF = 0;   // clips drawn at least once (first draws pay one-off canvas/texture setup)
   const draw = (k, name, v, P, hy, now, b, S) => { seen.add(name);
     if (gpu.clips[name]) { const T = gpuTarget(k); gpu.clips[name](T, { P, hy, now, b, v, beat: S.beat, phase: S.phase, S, aa: aaLvl }); tx[k] = T.tex; return; }
     tx[k] = tex[k]; const c = cv[k], g = c.getContext("2d"); g.setTransform(res, 0, 0, res, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = "source-over"; g.shadowBlur = 0;
@@ -254,7 +254,7 @@ export function createMixer(E, set, opt = {}) {
       draw("A", vj.cur, vj.cv, P, hy, now, b, S); let k = 1;
       if (vj.nxt) { k = Math.min(1, (t - vj.t0) / vj.dur); draw("B", vj.nxt, vj.nv, P, hy, now, b, S); }
       if (vj.over) draw("C", vj.over, vj.ov, P, hy, now, b, S);
-      else if (!vj.nxt && ++warmF % 3 === 0) { const w = names.find(n => !seen.has(n) && !(set.noWarm || []).includes(n) && (!gpu.clips[n] || gpu.ok(n))); if (w) draw("C", w, 1, P, hy, now, b, S); }   /* warm-up: while nothing else is mixing, pre-draw one unseen clip into the idle overlay deck every 3rd frame, so a clip's first cut never hitches (3080: 100-217 ms on first hmMaw / hmOcto) */
+      else if (!vj.nxt && ++warmF % 2 === 0) { let wv = 0; const w = names.find(n => { if ((set.noWarm || []).includes(n) || (gpu.clips[n] && !gpu.ok(n))) return false; wv = [1, 2, 5].find(v => !warmed.has(n + "|" + v)) || 0; return wv > 0; }); if (w) { warmed.add(w + "|" + wv); draw("C", w, wv, P, hy, now, b, S); } }   /* warm-up covers variants too: v 2 = alternate look, v 5 = inverted (its first luma readback stalled ~350 ms on the 3080, A3 12/16) */   /* warm-up: while nothing else is mixing, pre-draw one unseen clip into the idle overlay deck every 3rd frame, so a clip's first cut never hitches (3080: 100-217 ms on first hmMaw / hmOcto) */
       gx.pass(pM, pp.write, { ...c, uRes: [MW, MH], tA: tx.A, tB: vj.nxt ? tx.B : tx.A, tC: tx.C, tPrev: pp.read.tex, tM: vj.nxt && eng[vj.kind] ? engine(t, S) : (black || (black = gx.target(4, 4))), uK: vj.nxt ? k : 0, uKind: TRANS.indexOf(vj.kind), uSeed: vj.seed,
         uOvA: vj.over ? .45 + .35 * Math.sin(now * .6) : 0, uBlend: vj.om, uFb: vj.fb * (.4 + .6 * hy) * (clean.includes(vj.cur) ? .25 : 1), uFz: vj.fz, uFr: vj.fr, uKal: vj.kal, uAcc: vj.acc });
       if (vj.nxt && vj.kind === "swarm" && pSw && k < 1) { const gl = gx.gl, GW = 192, GH = Math.round(192 * MH / MW); gx.bind(pp.write); gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
