@@ -5,6 +5,7 @@
 #       python tools/blender/render_loops.py [--preview] [shot ...]   -> renders/<shot>/####.png, then tools/encode_loops.sh -> assets/video/<shot>.mp4
 # On Clint's 3080: --gpu (OptiX/CUDA). Preview here: CPU, 480x216, 12 samples.
 import bpy, math, os, sys
+from mathutils import Vector
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import hero
 from hero import tor
@@ -100,6 +101,9 @@ def materials():
             mul = N.new("ShaderNodeMath"); mul.operation = "MULTIPLY"; L.new(lr.outputs["Result"], mul.inputs[0]); L.new(gt.outputs[0], mul.inputs[1])
             m2 = N.new("ShaderNodeMath"); m2.operation = "MULTIPLY"; m2.inputs[1].default_value = 6; m2.name = "TraceGlow"; L.new(mul.outputs[0], m2.inputs[0]); L.new(m2.outputs[0], b.inputs["Emission Strength"])
         elif n == "h_pcb": setp(b, Base=(.01, .012, .01, 1), Rough=.5)
+        elif n == "h_tolex": setp(b, Base=(.012, .012, .013, 1), Rough=.62, Coat=.15); bump(m, "ShaderNodeTexVoronoi", 220, .35, .003)   # textured cabinet covering
+        elif n == "h_surround": setp(b, Base=(.008, .008, .008, 1), Rough=.5, Coat=.4)
+        elif n == "h_paper": setp(b, Base=(.11, .11, .115, 1), Rough=.55, Sheen=.4); bump(m, "ShaderNodeTexWave", 40, .25, .004)          # ribbed paper cone
         elif n == "h_led": setp(b, Base=(0, 0, 0, 1), Emis=RED, EmisS=12)
 
 # ---------- studio ----------
@@ -296,6 +300,63 @@ def hm_dive():   # 16-beat one-shot: from the glass-box framing, push in through
     render("hm_dive", n)
 
 
-SHOTS = dict(hm_dive=hm_dive, hm_heart2=hm_heart2, hm_heart=hm_heart, hm_chrome=hm_chrome, hm_billet=hm_billet_loop, hm_billet_drop=hm_billet_drop)
+def spk_scene(lens, cam_at):
+    import hero3, random; from mathutils import Vector
+    hero3.hspk(); materials(); studio(); n_drop = None
+    # smoke: a low-density volume box; beams: spots behind the stack shooting toward the camera through it
+    bpy.ops.mesh.primitive_cube_add(size=1, location=(0, 3.6, 2.5)); vb = bpy.context.active_object; vb.name = "smoke"; vb.scale = (16, 5.2, 6)
+    vm = bpy.data.materials.new("smoke"); vm.use_nodes = True; N = vm.node_tree.nodes; N.clear(); pv = N.new("ShaderNodeVolumePrincipled"); pv.inputs["Density"].default_value = .035; pv.inputs["Anisotropy"].default_value = .5
+    nz = N.new("ShaderNodeTexNoise"); nz.inputs["Scale"].default_value = .6; nz.inputs["Detail"].default_value = 3; mr = N.new("ShaderNodeMapRange"); mr.inputs["From Min"].default_value = .4; mr.inputs["From Max"].default_value = .75; mr.inputs["To Min"].default_value = .012; mr.inputs["To Max"].default_value = .07
+    vm.node_tree.links.new(nz.outputs["Fac"], mr.inputs["Value"]); vm.node_tree.links.new(mr.outputs["Result"], pv.inputs["Density"])
+    out = N.new("ShaderNodeOutputMaterial"); vm.node_tree.links.new(pv.outputs[0], out.inputs["Volume"]); vb.data.materials.append(vm)
+    bpy.context.scene.cycles.volume_step_rate = 4 if PREVIEW else 1.5
+    beams = []
+    for k, (x, col) in enumerate(((-2.8, (1, .05, .02)), (-1.3, (1, 1, 1)), (1.3, (1, .05, .02)), (2.8, (1, 1, 1)))):
+        L = bpy.data.lights.new(f"beam{k}", "SPOT"); L.energy = 9000; L.spot_size = .3; L.spot_blend = .25; L.color = col; L.shadow_soft_size = .02
+        o = bpy.data.objects.new(f"beam{k}", L); bpy.context.collection.objects.link(o); o.location = (x, 5.8, 1.9); beams.append(o)
+        t = bpy.data.objects.new(f"beamT{k}", None); bpy.context.collection.objects.link(t); t.location = (x * 1.3, -3, 1.0); c = o.constraints.new("TRACK_TO"); c.target = t; c.track_axis = "TRACK_NEGATIVE_Z"; c.up_axis = "UP_Y"; o["tgt"] = t.name
+    # dust: motes resting on the woofer face; three groups jump off it on every beat by different amounts
+    rnd = random.Random(3); groups = [bpy.data.objects.new(f"dustg{g}", None) for g in range(3)]
+    for g in groups: bpy.context.collection.objects.link(g); g.location = (0, 0, 0)
+    dm = bpy.data.materials.new("dust"); dm.use_nodes = True; setp(bsdf(dm), Base=(.5, .48, .45, 1), Rough=.6, Emis=(1, .9, .8, 1), EmisS=.12)
+    bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=1, radius=.006); proto = bpy.context.active_object; proto.data.materials.append(dm); proto.hide_render = True
+    for i in range(180):
+        r = .4 * math.sqrt(rnd.random()) * .95; a = rnd.random() * math.tau; c = Vector((math.cos(a) * r, -.47 - .26 * (1 - r / .4) * .9 + .26 * (r / .4) * 0, .58 + math.sin(a) * r))
+        c.y = -.47 + .24 * (1 - r / .4) - .02   # sits on the cone (deeper toward the centre)
+        m = bpy.data.objects.new(f"dust{i}", proto.data); bpy.context.collection.objects.link(m); m.location = c; m.parent = groups[i % 3]; sc = .6 + rnd.random() * 1.2; m.scale = (sc, sc, sc)
+    F = bpy.data.lights.new("coneFill", "AREA"); F.energy = 60; F.size = .6; F.color = (1, .92, .85); fo = bpy.data.objects.new("coneFill", F); bpy.context.collection.objects.link(fo); fo.location = (1.4, -2.2, 1.6)
+    ft = bpy.data.objects.new("coneFillT", None); bpy.context.collection.objects.link(ft); ft.location = (0, -.5, .58); c = fo.constraints.new("TRACK_TO"); c.target = ft; c.track_axis = "TRACK_NEGATIVE_Z"; c.up_axis = "UP_Y"
+    R = bpy.data.lights.new("coneRim", "SPOT"); R.energy = 400; R.spot_size = .5; R.spot_blend = .6; R.color = (1, .08, .03); ro = bpy.data.objects.new("coneRim", R); bpy.context.collection.objects.link(ro); ro.location = (-1.2, -1.4, .2)
+    c = ro.constraints.new("TRACK_TO"); c.target = ft; c.track_axis = "TRACK_NEGATIVE_Z"; c.up_axis = "UP_Y"
+    bpy.context.view_layer.update(); hp = ob("hs_horn").matrix_world.translation
+    H = bpy.data.lights.new("hornGlow", "POINT"); H.energy = 25; H.shadow_soft_size = .05; H.color = (1, .15, .06); ho = bpy.data.objects.new("hornGlow", H); bpy.context.collection.objects.link(ho); ho.location = (hp.x, hp.y + .38, hp.z); ho.parent = ob("hs_horn"); ho.matrix_parent_inverse = ob("hs_horn").matrix_world.inverted()
+    cam, tgt = camera(*cam_at, lens); cam.data.dof.aperture_fstop = 4
+    return cam, tgt, beams, groups
+
+def hm_spk():   # 8-beat loop: the woofer pumps on every kick, dust jumps off the cone, beams sweep through smoke, slow dolly
+    n = frames(8); cam, tgt, beams, groups = spk_scene(34, ((1.6, -5.3, 1.3), (0, 0, .92)))
+    w, mL, mR, hn = ob("hs_w1"), ob("hs_mL"), ob("hs_mR"), ob("hs_horn"); r0 = {o.name: o.location.copy() for o in (w, mL, mR, hn)}
+    def f(fr, b):
+        ph = b % 1; k = math.exp(-ph * 7); w.location = r0["hs_w1"] + Vector((0, -.06 * k, 0)); w.keyframe_insert("location", frame=fr)
+        for o in (mL, mR): o.location = r0[o.name] + Vector((0, -.02 * math.exp(-((b * 2) % 1) * 8), 0)); o.keyframe_insert("location", frame=fr)
+        for g, gi in zip(groups, range(3)): j = max(0, math.sin(min(1, ph * 1.6) * math.pi)) * (.05 + gi * .05); g.location = (0, -j, j * .3 * (gi - 1)); g.keyframe_insert("location", frame=fr)
+        for i, o in enumerate(beams): t = ob(o["tgt"]); x0 = (-2.8, -1.3, 1.3, 2.8)[i]; t.location = (x0 * 1.3 + math.sin(b / 8 * math.tau + i * 1.6) * 1.6, -3, 1.0 + .9 * math.sin(b / 4 * math.tau + i)); t.keyframe_insert("location", frame=fr)
+        a = math.tau * (fr - 1) / n; cam.location = (1.6 - .5 * math.sin(a), -5.3 + .3 * math.sin(a), 1.3 + .08 * math.sin(a)); cam.keyframe_insert("location", frame=fr)
+    from mathutils import Vector
+    key_beats(n, f); render("hm_spk", n)
+
+def hm_spk_drop():   # 4-beat one-shot: the stack blows apart on the hit (drivers, horn and magnet fly at the camera, cabinets split), hangs, then slams back
+    n = frames(4); cam, tgt, beams, groups = spk_scene(28, ((2.6, -6.4, 1.7), (0, -.7, 1.25)))
+    from mathutils import Vector
+    parts = dict(hs_w1=(0, -1.6, 0), hs_mL=(-.55, -1.1, .05), hs_mR=(.55, -1.1, .05), hs_horn=(0, -1.5, .08), hs_drv=(0, -.6, .2), hs_top=(0, .15, .32))
+    obs = {k: ob(k) for k in parts}; rest = {k: o.location.copy() for k, o in obs.items()}
+    def f(fr, b):
+        out = 1 - math.exp(-b * 7) if b < 3 else (1 - math.exp(-21)) * (1 - ((b - 3) ** 2 * (3 - 2 * (b - 3))))
+        for k, o in obs.items(): o.location = rest[k] + Vector(parts[k]) * out + Vector((0, 0, .04 * math.sin(b * 2 + len(k)) * out)); o.keyframe_insert("location", frame=fr)
+        for g, gi in zip(groups, range(3)): j = out * (.4 + gi * .5); g.location = (0, -j, j * .2 * (gi - 1)); g.keyframe_insert("location", frame=fr)
+        for i, o in enumerate(beams): t = ob(o["tgt"]); t.location = ((i - 1.5) * (1 + 2.5 * out), -3, 1.2 + out * (i % 2 - .5) * 2); t.keyframe_insert("location", frame=fr); o.data.energy = 9000 * (1 + 3 * math.exp(-b * 3)); o.data.keyframe_insert("energy", frame=fr)
+    key_beats(n, f); render("hm_spk_drop", n)
+
+SHOTS = dict(hm_spk=hm_spk, hm_spk_drop=hm_spk_drop, hm_dive=hm_dive, hm_heart2=hm_heart2, hm_heart=hm_heart, hm_chrome=hm_chrome, hm_billet=hm_billet_loop, hm_billet_drop=hm_billet_drop)
 if __name__ == "__main__":
     for s in (args or list(SHOTS)): SHOTS[s]()
