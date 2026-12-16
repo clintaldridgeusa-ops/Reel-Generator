@@ -4,8 +4,10 @@
 // A director reads the track (hype, drops) and runs four sections — intro, build, peak, breakdown — each with its own
 // clip pool, cut speed, transition set and FX intensity. Hard cuts only on drops.
 import { build } from "../glsl/chunks.js";
+import { Fluid } from "../sim/fluid.js";
+import { ReactionDiffusion } from "../sim/rd.js";
 
-export const TRANS = ["fade", "dissolve", "iris", "melt", "punch", "slices", "diff", "wipe", "mosaic", "luma", "ripple", "glitch", "zoom", "blinds", "doors", "ink", "flow", "chrome", "burn"];
+export const TRANS = ["fade", "dissolve", "iris", "melt", "punch", "slices", "diff", "wipe", "mosaic", "luma", "ripple", "glitch", "zoom", "blinds", "doors", "ink", "flow", "chrome", "burn", "wash", "rot", "shatter"];   // wash/rot are engine-driven (fluid / reaction-diffusion mask), only via set.transAdd
 export const BLENDS = ["screen", "multiply", "difference", "add", "overlay", "exclusion", "lighten"];
 
 const SECT = {
@@ -17,7 +19,7 @@ const SECT = {
 };
 
 // ---------- pass 1: decks → transition → overlay → feedback (written to a ping-pong, so the next frame can feed back) ----------
-const MIX = build(`uniform sampler2D tA, tB, tC, tPrev; uniform float uK, uSeed, uOvA, uFb, uFz, uFr; uniform int uKind, uBlend, uKal; uniform vec3 uAcc;
+const MIX = build(`uniform sampler2D tA, tB, tC, tPrev, tM; uniform float uK, uSeed, uOvA, uFb, uFz, uFr; uniform int uKind, uBlend, uKal; uniform vec3 uAcc;
 vec3 A(vec2 u){ return texture(tA,u).rgb; } vec3 B(vec2 u){ return texture(tB,u).rgb; }
 float inb(vec2 u){ return step(0.,u.x)*step(u.x,1.)*step(0.,u.y)*step(u.y,1.); }
 float lum(vec3 c){ return dot(c,vec3(.299,.587,.114)); }
@@ -60,6 +62,18 @@ vec3 trans(vec2 uv){
     return c*(1.-.6*lip)+vec3(.95,.96,1.)*lip*(.6+.4*sin(uv.x*90.+E*20.)); }
   if(uKind==18){ float l=lum(A(uv))*.6+fbm2(uv*vec2(asp,1.)*4.+uSeed,4)*.7, th=E*1.5-.15, e=th-l;   // bloom burn: bright parts burn away first, edges glow white-hot to accent
     vec3 c=e>0.?B(uv):A(uv); float g=exp(-abs(e)*24.)*step(E,.995); return c+mix(uAcc,vec3(1.,.95,.8),g*g)*g*1.6; }
+  if(uKind==19){ vec2 e=1./vec2(textureSize(tM,0)); float d=texture(tM,uv).r, m=d*.8+E*1.15-.38;    // ink wash: a live fluid sim is the matte; the new clip arrives where the ink is
+    float g=length(vec2(texture(tM,uv+vec2(e.x,0.)).r-texture(tM,uv-vec2(e.x,0.)).r,texture(tM,uv+vec2(0.,e.y)).r-texture(tM,uv-vec2(0.,e.y)).r));
+    vec3 c=mix(A(uv),B(uv),smoothstep(.47,.53,m)); return mix(c,vec3(.02,.015,.015),smoothstep(.07,0.,abs(m-.5))*step(E,.995)*.85)+uAcc*sat(g*6.)*.35*sin(E*PI); }
+  if(uKind==20){ float r=texture(tM,uv).g, m=r*1.6+E*1.3-.42+(vnoise(uv*vec2(asp,1.)*30.)-.5)*.06;     // rot: reaction-diffusion coral eats the old clip
+    vec3 c=m>.5?B(uv):A(uv)*(1.-.5*smoothstep(.2,.5,m)); return mix(c,uAcc*.35+vec3(.05,.04,.02),smoothstep(.06,0.,abs(m-.5))*step(E,.995)); }
+  if(uKind==21){ vec2 q=uv*vec2(asp,1.)*4.5, ci=floor(q); float bd=9.; vec3 col=B(uv); float sh=0.;   // shatter: voronoi shards of the old clip shrink, spin and fall away
+    for(int j=-1;j<=1;j++) for(int i=-1;i<=1;i++){ vec2 g=ci+vec2(i,j), cj=g+.5+.4*(vec2(h21(g+uSeed),h21(g*1.7+uSeed))-.5);
+      float hj=h21(g*2.3+uSeed), t=sat(E*1.6-hj*.6), s=max(.001,1.-t*t*1.1), a=(hj-.5)*6.*t*t;
+      vec2 mj=cj+vec2((cj.x-asp*2.25)*.12, -t*t*1.6)*t; vec2 src=cj+rot(-a)*((q-mj)/s);
+      float own=1e9; for(int jj=-1;jj<=1;jj++) for(int ii=-1;ii<=1;ii++){ vec2 g2=floor(src)+vec2(ii,jj), c2=g2+.5+.4*(vec2(h21(g2+uSeed),h21(g2*1.7+uSeed))-.5); own=min(own,length(src-c2)); }
+      float dj=length(src-cj); if(dj<=own+1e-4 && s>.002 && dj<bd){ bd=dj; vec2 su=src/vec2(asp,1.)/4.5; col=A(su)*(1.-.35*t); sh=t; } }
+    return col; }
   vec3 c=vec3(0.); float z=sin(E*PI)*.25;                                                         // zoom blur through the cut
   for(int i=0;i<10;i++){ vec2 u=(uv-.5)*(1.-z*float(i)/10.)+.5; c+=E<.5?A(u):B(u); } return c/10.;
 }
@@ -104,6 +118,25 @@ const rngOf = s => () => (s = (s * 1664525 + 1013904223) >>> 0) / 4294967296;
 export function createMixer(E, set, opt = {}) {
   const gx = E.gx, res = opt.res || 2, W = set.W, H = set.H, CW = W * res, CH = H * res;
   const pM = gx.program(MIX, "vjMix"), pF = gx.program(FX, "vjFx"), gpu = set.gpu || { clips: {}, progs: [] };
+  // engine transitions (only boards that add them through set.transAdd pay for the sims): wash = stable fluids, rot = Gray-Scott
+  const ENG = (set.transAdd || []).concat(set.transOnly || []), eng = {};   /* a forced engine kind with no sim falls back to flow (engOk) */
+  if (ENG.includes("wash")) eng.wash = new Fluid(gx, 64, 29, 320, 144);
+  if (ENG.includes("rot")) eng.rot = new ReactionDiffusion(gx, 256, 116, { fk: "vec2 fk(vec2 uv){ return vec2(.0545,.062); }", seed: "uniform vec4 uSd[6]; float seedB(vec2 uv){ float s=0.; for(int i=0;i<6;i++){ vec2 d=(uv-uSd[i].xy)*vec2(2.2,1.); s=max(s,step(length(d),uSd[i].z)); } return s; }" });
+  const engProgs = [...(eng.wash ? eng.wash.progs : []), ...(eng.rot ? eng.rot.progs : [])], engOk = k => !["wash", "rot"].includes(k) ? true : !!eng[k] && (k === "wash" ? eng.wash.progs : eng.rot.progs).every(p => p.done && p.ok);
+  let engT0 = -1, engSd = null, black = null;
+  function engine(t, S) {   // steps the sim behind the running transition and returns its texture for tM
+    const k = vj.kind, c = { uRes: [64, 29], uTime: t, uFrame: 0 }; if (!eng[k]) return black;
+    if (k === "wash") { const F = eng.wash, R = rngOf((vj.seed * 1000) | 0);
+      if (engT0 !== vj.t0) { engT0 = vj.t0; for (let i = 0; i < 6; i++) F.step(c, 1 / 60, { dyeDiss: 60, velDiss: 60, iters: 2 }); engSd = [];
+        for (let i = 0; i < 4; i++) engSd.push([.15 + R() * .7, .15 + R() * .7, R() * 6.28]); }
+      const e = Math.min(1, (t - vj.t0) / vj.dur), sp = 260 / Math.max(.4, vj.dur);
+      for (const [x, y, a] of engSd) F.splat(c, x, y, Math.cos(a + e * 3) * sp, Math.sin(a + e * 3) * sp, [.5, .5, .5], .002 + .02 * e);
+      if (S.kick) F.splat(c, Math.random(), Math.random(), (Math.random() - .5) * 600, (Math.random() - .5) * 600, [1, 1, 1], .004);   // kicks throw extra ink into the matte
+      F.step(c, 1 / 60, { curl: 30, iters: 10, velDiss: .5, dyeDiss: .05 }); return F.dye.read; }
+    const D = eng.rot, cR = { uRes: [256, 116], uTime: t };
+    if (engT0 !== vj.t0) { engT0 = vj.t0; const R = rngOf((vj.seed * 1000) | 0), sd = []; for (let i = 0; i < 6; i++) sd.push(R(), R(), .012 + R() * .02, 0); engSd = sd; D.step({ ...cR, uFrame: 0, uSd: sd }, 2); }
+    const dt = Math.min(.1, Math.max(.008, t - (engine.lt ?? t - .016))); engine.lt = t;   // steps follow wall time so the coral front keeps pace with the transition on slow GPUs
+    D.step({ ...cR, uFrame: 99999, uSd: engSd }, Math.round((14 + 40 / Math.max(.5, vj.dur)) * dt * 60)); return D.tex; }
   const mk = () => { const c = document.createElement("canvas"); c.width = CW; c.height = CH; return c; };
   const cv = { A: mk(), B: mk(), C: mk() }, tex = { A: gx.texture(null), B: gx.texture(null), C: gx.texture(null) }, tx = { ...tex };
   // GPU clips (3D) render straight into a deck target instead of a 2D canvas
@@ -136,8 +169,8 @@ export function createMixer(E, set, opt = {}) {
     if (set.weight) { const w = L.map(set.weight), tot = w.reduce((a, c) => a + c, 0); let r = rnd() * tot; for (let i = 0; i < L.length; i++) { r -= w[i]; if (r <= 0) return L[i]; } } return pick(L); };
   function go(t, S, hot, kind, dur) {
     const X = SECT[vj.sect]; if (vj.nxt) { vj.cur = vj.nxt; vj.cv = vj.nv; vj.nxt = null; }
-    const n = vj.forceNext && vj.forceNext !== vj.cur ? vj.forceNext : choose(hot, S); vj.forceNext = null; vj.nxt = n; vj.nv = 1 + (rnd() * 1e6 | 0); vj.t0 = t; vj.kind = kind || bagPick(vj.sect); vj.seed = rnd() * 100;
-    vj.dur = dur || X.dur[0] + rnd() * (X.dur[1] - X.dur[0]); vj.recent.push(n); if (vj.recent.length > Math.min(set.recentN || 4, names.length - 2)) vj.recent.shift();
+    const n = vj.forceNext && vj.forceNext !== vj.cur ? vj.forceNext : choose(hot, S); vj.forceNext = null; vj.nxt = n; vj.nv = 1 + (rnd() * 1e6 | 0); vj.t0 = t; vj.kind = kind || window.VJ_TRANS || bagPick(vj.sect); vj.seed = rnd() * 100; if (!engOk(vj.kind)) vj.kind = "flow";
+    vj.dur = window.VJ_DUR || dur || X.dur[0] + rnd() * (X.dur[1] - X.dur[0]); vj.recent.push(n); if (vj.recent.length > Math.min(set.recentN || 4, names.length - 2)) vj.recent.shift();
     fxRoll(X, n); vj.acc = pick(acc);
     vj.over = null; if (rnd() < X.over && !busy.includes(n)) { const op = names.filter(k => k !== n && k !== vj.cur && !busy.includes(k) && S.beat >= (minBeat[k] || 0) && (!gpu.clips[k] || gpu.ok(k))), o = op.length ? pick(op) : null; if (o) { vj.over = o; vj.ov = 1 + (rnd() * 1e6 | 0); vj.om = BLENDS.indexOf(pick(set.blends || BLENDS)); vj.overTo = S.beat + 8 + (rnd() * 3 | 0) * 8; } }
   }
@@ -150,7 +183,7 @@ export function createMixer(E, set, opt = {}) {
     vj = { cur: first, cv: 1, nxt: null, nv: 0, t0: 0, dur: 1, kind: "fade", seed: 0, at: Math.ceil((S.beat + 4) / 8) * 8, recent: [first], fxAt: 0, fb: 0, fz: 1.02, fr: 0, kal: 0, over: null, ov: 0, om: 0, overTo: 0, acc: acc[0], hue: 0, sect: "intro" };
     lastDrop = S.drop; hs = S.hype; hadDrop = S.drop < 900 && S.beat > 64; vj.fxAt = nextAt(S.beat, 16); }
   const api = {
-    progs: [pM, pF, ...gpu.progs], get state() { return vj; },
+    progs: [pM, pF, ...engProgs, ...gpu.progs], get state() { return vj; },
     frame(ctx, out) {
       const { t, dt, S, c } = ctx; if (!vj) reset(S); fit(out.w, out.h); if (opt.hd && ++aaN % 60 === 0 && E.dtAvg) aaLvl = E.dtAvg > (E.refMs || 16.7) * 1.15 ? 1 : E.dtAvg < (E.refMs || 16.7) * 1.02 ? 2 : aaLvl;
       if (t < vj.t0) vj.t0 = t; if (t < flashAt) flashAt = -9;   // time went backwards (seek / loop export): no stale transition or flash
@@ -191,7 +224,7 @@ export function createMixer(E, set, opt = {}) {
       draw("A", vj.cur, vj.cv, P, hy, now, b, S); let k = 1;
       if (vj.nxt) { k = Math.min(1, (t - vj.t0) / vj.dur); draw("B", vj.nxt, vj.nv, P, hy, now, b, S); }
       if (vj.over) draw("C", vj.over, vj.ov, P, hy, now, b, S);
-      gx.pass(pM, pp.write, { ...c, uRes: [MW, MH], tA: tx.A, tB: vj.nxt ? tx.B : tx.A, tC: tx.C, tPrev: pp.read.tex, uK: vj.nxt ? k : 0, uKind: TRANS.indexOf(vj.kind), uSeed: vj.seed,
+      gx.pass(pM, pp.write, { ...c, uRes: [MW, MH], tA: tx.A, tB: vj.nxt ? tx.B : tx.A, tC: tx.C, tPrev: pp.read.tex, tM: vj.nxt && eng[vj.kind] ? engine(t, S) : (black || (black = gx.target(4, 4))), uK: vj.nxt ? k : 0, uKind: TRANS.indexOf(vj.kind), uSeed: vj.seed,
         uOvA: vj.over ? .45 + .35 * Math.sin(now * .6) : 0, uBlend: vj.om, uFb: vj.fb * (.4 + .6 * hy) * (clean.includes(vj.cur) ? .25 : 1), uFz: vj.fz, uFr: vj.fr, uKal: vj.kal, uAcc: vj.acc });
       pp.swap(); if (vj.nxt && k >= 1) { vj.cur = vj.nxt; vj.cv = vj.nv; vj.nxt = null; }
       const hard = P > .85 && hy > .6, gseed = Math.floor(t * 30);
