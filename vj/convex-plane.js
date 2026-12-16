@@ -44,6 +44,14 @@ vec3 marble(vec2 p, float t){ p*=.32; float r=length(p); p=rot(.5*sin(r*.9-uMarT
   vec3 c=sel<.22?c0:sel<.5?c1:sel<.7?c2:sel<.8?c3:c4;
   c=mix(c,c*.2,1.-e)*(.8+.6*w.y);
   return c*exp(-t*.012*(1.-uMilk)); }
+/* the marbled floor under the water (Clint 12/16): the checker is the sky, the ink is the sea bed; seen when the camera dips under,
+   and mirrored in the underside of the surface (total internal reflection) */
+const float FD=4.5;
+vec3 floorC(vec3 ro, vec3 rd){ if(rd.y>-.002) return vec3(0.); float tf=(-FD-ro.y)/rd.y; vec3 q=ro+rd*tf;
+  vec3 c=marble(q.xz*1.4,tf)*(.55+.45*smoothstep(-.1,-.7,rd.y));
+  float cau=pow(abs(sin(q.x*2.1+uT*.7+sin(q.z*1.7-uT*.5))*sin(q.z*2.3-uT*.6+sin(q.x*1.3))),3.);   /* caustic shimmer from the waves above */
+  c*=1.+.9*cau;
+  return c*exp(-tf*.07); }
 /* black studio in world space: overhead strips, a tall key strip, orange/violet bounce on the horizon */
 /* checker ceiling (Clint 12/16): an infinite box-filtered checker overhead, so the sky is never empty and the liquid mirrors it */
 float chkC(vec2 p, vec2 w){ w=max(w,vec2(1e-4)); vec2 i=2.*(abs(fract((p-.5*w)*.5)-.5)-abs(fract((p+.5*w)*.5)-.5))/w; return .5-.5*i.x*i.y; }
@@ -95,10 +103,10 @@ void main(){ float asp=uRes.x/uRes.y; vec2 q=(vUv-.5)*vec2(asp,1.);
   else if(hit>.5){ vec3 p=ro+rd*t; vec3 n=nrm(p.xz,t); float l=LOD(t);
     if(sg>0.){
       vec3 r=reflect(rd,n); if(r.y<.005) r.y=.005+(.005-r.y)*.3; r=normalize(r);
-      float cs=max(dot(-rd,n),0.), fr=.06+.94*pow(1.-cs,5.);   /* glossy ink: the marble shows face-on, the checker ceiling at grazing angles */
+      float cs=max(dot(-rd,n),0.), fr=mix(.3,.04,uMilk)+(1.-mix(.3,.04,uMilk))*pow(1.-cs,5.);
       vec3 rc=env(r); float tr=ball(p,r); if(tr>0.) rc=ballCol(p+r*tr,r);
       vec3 L=normalize(vec3(.8,.28,.3)); float ld=max(dot(n,L),0.);
-      vec3 body=marble(p.xz,t)*(.35+.9*ld+.25*max(dot(n,vec3(0.,1.,0.)),0.));
+      vec3 body=mix(vec3(.003,.0028,.004),milk*(.06+1.25*ld*ld)+milk*.1*max(dot(n,-L),0.)*vec3(1.,.8,.6),uMilk);
       c=body*(1.-fr)+rc*fr;
       float crest=sat((p.y/max(uHmax,.01))*1.2-.25);
       vec2 gc=p.xz*30., g=floor(gc); float sp=step(.985,h21(g+floor(uT*9.)))*smoothstep(.22,.04,length(fract(gc)-.5-(h22(g)-.5)*.4))*crest*uHi*exp(-t*.12);
@@ -110,16 +118,16 @@ void main(){ float asp=uRes.x/uRes.y; vec2 q=(vUv-.5)*vec2(asp,1.);
       vec3 tr=refract(rd,nn,1.33);
       float fr=.02+.98*pow(1.-ci,5.);
       vec3 under=deep*(.6+.4*exp(-t*.1));
-      if(dot(tr,tr)<.5){ c=under*.8+env(normalize(reflect(rd,nn)*vec3(1.,-1.,1.)))*.02; }
+      if(dot(tr,tr)<.5){ vec3 rr=reflect(rd,nn); c=under*.5+floorC(p,rr)*.85; }
       else { vec3 sky=env(tr)*2.2+vec3(.5,.42,.36)*smoothstep(.55,1.,tr.y)+vec3(1.,.5,.15)*.12*smoothstep(.2,.6,tr.y);   /* a bright window overhead so the dip reads */ float tbb=ball(p,tr); if(tbb>0.) sky=ballCol(p+tr*tbb,tr);
         if(uMilk>.5) sky=milk*(.25+.5*dot(sky,vec3(.3)))*vec3(1.,.9,.8);
-        c=sky*(1.-fr)+under*fr;
+        c=sky*(1.-fr)+(under*.4+floorC(p,reflect(rd,nn))*.8)*fr;
         float edge=smoothstep(.0,.08,dot(tr,tr)-.5)*smoothstep(.35,.0,ci); c+=vec3(.55,.3,1.)*edge*.25*(1.-uMilk); }
       c=mix(c,deep*.6,1.-exp(-t*.16));
     }
   } else {
     if(sg>0.) c=haze(rd)+ceilC(rd)+env(rd)*.025;
-    else { float dn=sat(-rd.y); c=deep*(.25+.55*(1.-dn));
+    else { float dn=sat(-rd.y); c=deep*(.25+.55*(1.-dn)); if(rd.y<-.002){ float tf=(-FD-ro.y)/rd.y; c=mix(floorC(ro,rd),deep*.6,1.-exp(-tf*.05)); }
       float sh=pow(max(0.,sin(rd.x*7.+uT*.3)*sin(rd.z*6.-uT*.23)),6.)*sat(rd.y+.3)*.15; c+=deep*sh*4.; }
   }
   if(sg<0.){ float ws=exp(-abs(ro.y-H(ro.xz,1.))*30.); c=mix(c,deep*1.5,ws*.4); }

@@ -251,6 +251,31 @@ def cx_orbit():   # 16-beat seamless loop: one full slow orbit around the breath
         cam.location = (R * math.sin(a) * math.cos(el), -R * math.cos(a) * math.cos(el), 1.45 + R * math.sin(el)); cam.keyframe_insert("location", frame=fr)
         tgt.location = (.6 * math.sin(2 * a), 0, 1.05); tgt.keyframe_insert("location", frame=fr)
     RL.key_beats(n, f); render("cx_orbit", n)
-SHOTS = dict(cx_glide=cx_glide, cx_orbit=cx_orbit, cx_loop=cx_loop, cx_drop=cx_drop, cx_dive=cx_dive, cx_ferro=cx_ferro, cx_torus=cx_torus, cx_funnel=cx_funnel)
+def cx_torzoom():   # 32-beat seamless loop: an endless zoom into nested glass/chrome flower tori, each level spinning against its neighbours (Clint 12/16)
+    # 8 levels, each .42x the one outside it; over the loop every level grows by 1/.42^2, so level i ends exactly where level i-2 started
+    # (same material parity, spin advances a whole lobe sector), and the frame at the end is the frame at the start.
+    reset(); RL.studio(accent=VI); bloom(); bpy.data.objects["floor"].hide_render = True
+    def flower(nm, mat):
+        bpy.ops.mesh.primitive_torus_add(major_radius=.8, minor_radius=.22, major_segments=192, minor_segments=48, location=(0, 0, 0)); o = active(); o.name = nm
+        o.shape_key_add(name="Basis"); k = o.shape_key_add(name="lobes")
+        for i, v in enumerate(o.data.vertices):
+            p = v.co; th = math.atan2(p.y, p.x); r = math.hypot(p.x, p.y); g = 1 + .22 * math.cos(9 * th)
+            k.data[i].co = Vector((p.x * g, p.y * g, p.z * (1 + .35 * math.cos(9 * th)) * (1.1 if r > .8 else .9)))
+        fin(o, mat); return o, k
+    LV = list(range(-2, 7)); Q = .36; obs = [flower(f"cx_tz{i + 2}", "cx_glass" if i % 2 == 0 else "cx_glass") for i in LV]
+    for nm, v in (("pFront", 1.2), ("pTop", 6.), ("pBack", 3.)):
+        if nm in bpy.data.materials: bpy.data.materials[nm].node_tree.nodes["Emission"].inputs["Strength"].default_value = v
+    cam, tgt = camera((0, -.7, 3.4), (0, .6, 0), 30); cam.data.dof.aperture_fstop = 8; n = RL.frames(32)
+    def f(fr, b):
+        RL.cur = fr; u = (fr - 1) / n; a = math.tau * u; k = beat2(b % 1)
+        for i, (o, sk) in zip(LV, obs):
+            sc = Q ** i * Q ** (-2 * u); o.scale = (sc, sc, sc); o.keyframe_insert("scale", frame=fr)
+            o.rotation_euler = (0, 0, (1 if i % 2 == 0 else -1) * (math.tau / 9) * u); o.keyframe_insert("rotation_euler", frame=fr)
+            sk.value = .5 + .4 * k; sk.keyframe_insert("value", frame=fr)
+        cam.location = (.15 * math.sin(a), -.7 + .12 * math.sin(2 * a), 3.4 + .15 * math.cos(a)); cam.keyframe_insert("location", frame=fr)
+        tgt.location = (.2 * math.sin(a), .6 + .12 * math.cos(a), 0); tgt.keyframe_insert("location", frame=fr)
+    RL.key_beats(n, f)
+    render("cx_torzoom", n)
+SHOTS = dict(cx_torzoom=cx_torzoom, cx_glide=cx_glide, cx_orbit=cx_orbit, cx_loop=cx_loop, cx_drop=cx_drop, cx_dive=cx_dive, cx_ferro=cx_ferro, cx_torus=cx_torus, cx_funnel=cx_funnel)
 if __name__ == "__main__":
     for s in (args or list(SHOTS)): SHOTS[s]()
