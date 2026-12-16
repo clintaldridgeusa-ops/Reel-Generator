@@ -165,11 +165,11 @@ export function createMixer(E, set, opt = {}) {
     measure(c, name + (iv ? "|i" : "|n")); gx.upload(tex[k], c); };
   const section = S => { const sinceDrop = S.drop * (S.bpm || 120) / 60;
     if (hadDrop && sinceDrop < 32 && hs > .5) return "peak"; if (hs > .7) return "peak"; if (hs > .4) return "build"; return hadDrop ? "breakdown" : "intro"; };
-  const choose = (hot, S) => { const pool = names.filter(k => !vj.recent.includes(k) && k !== vj.over && k !== vj.cur && k !== vj.nxt && !(vj.saveFavs && (set.dropFavs || []).includes(k)) && (S ? S.beat >= (minBeat[k] || 0) : true) && (!gpu.clips[k] || gpu.ok(k))), p2 = hot ? pool.filter(k => set.hot.includes(k)) : pool, L = p2.length ? p2 : pool;
+  const choose = (hot, S) => { const pool = names.filter(k => !vj.recent.includes(k) && k !== vj.over && k !== vj.cur && k !== vj.nxt && !(vj.saveFavs && (set.dropFavs || []).includes(k)) && (S ? S.beat >= (minBeat[k] || 0) : true) && (!gpu.clips[k] || gpu.ok(k)) && !(set.maxPlays && set.maxPlays[k] != null && ((vj.plays || {})[k] || 0) >= set.maxPlays[k])), p2 = hot ? pool.filter(k => set.hot.includes(k)) : pool, L = p2.length ? p2 : pool;
     if (set.weight) { const w = L.map(set.weight), tot = w.reduce((a, c) => a + c, 0); let r = rnd() * tot; for (let i = 0; i < L.length; i++) { r -= w[i]; if (r <= 0) return L[i]; } } return pick(L); };
   function go(t, S, hot, kind, dur) {
     const X = SECT[vj.sect]; if (vj.nxt) { vj.cur = vj.nxt; vj.cv = vj.nv; vj.nxt = null; }
-    const n = vj.forceNext && vj.forceNext !== vj.cur ? vj.forceNext : choose(hot, S); vj.forceNext = null; vj.nxt = n; vj.nv = 1 + (rnd() * 1e6 | 0); vj.t0 = t; vj.kind = kind || window.VJ_TRANS || bagPick(vj.sect); vj.seed = rnd() * 100; if (!engOk(vj.kind)) vj.kind = "flow";
+    const n = vj.forceNext && vj.forceNext !== vj.cur ? vj.forceNext : choose(hot, S); vj.forceNext = null; vj.nxt = n; vj.plays = vj.plays || {}; vj.plays[n] = (vj.plays[n] || 0) + 1; vj.nv = 1 + (rnd() * 1e6 | 0); vj.t0 = t; vj.kind = kind || window.VJ_TRANS || bagPick(vj.sect); vj.seed = rnd() * 100; if (!engOk(vj.kind)) vj.kind = "flow";
     vj.dur = window.VJ_DUR || dur || X.dur[0] + rnd() * (X.dur[1] - X.dur[0]); vj.recent.push(n); if (vj.recent.length > Math.min(set.recentN || 4, names.length - 2)) vj.recent.shift();
     fxRoll(X, n); vj.acc = pick(acc);
     vj.over = null; if (rnd() < X.over && !busy.includes(n)) { const op = names.filter(k => k !== n && k !== vj.cur && !busy.includes(k) && S.beat >= (minBeat[k] || 0) && (!gpu.clips[k] || gpu.ok(k))), o = op.length ? pick(op) : null; if (o) { vj.over = o; vj.ov = 1 + (rnd() * 1e6 | 0); vj.om = BLENDS.indexOf(pick(set.blends || BLENDS)); vj.overTo = S.beat + 8 + (rnd() * 3 | 0) * 8; } }
@@ -242,9 +242,9 @@ export function createMixer(E, set, opt = {}) {
         // and a tease (setup that cuts off) snaps back with a damped wobble
         if (S.noteK && S.noteK !== vj.nK0) { vj.nDir = -(vj.nDir || 1); } vj.nK0 = S.note > 0 ? S.noteK : "";
         const nt = S.note || 0, nd = vj.nDir || 1;
-        if (S.noteK === "blah") { zoomX += .08 * nt * fxS; rotX = nd * .06 * nt * (S.noteP || 0) * fxS; if (hitDim >= 0) hitDim *= 1 - .8 * nt; }
+        if (S.noteK === "blah") { const sp = Math.exp(-(S.noteP || 0) * 9); zoomX += (.06 + .13 * sp) * nt; rotX = nd * (.07 * sp + .05 * (S.noteP || 0)) * nt; if (hitDim >= 0) hitDim *= 1 - .8 * nt; }   /* not scaled by the section: the blahs live in the quiet intro and must still hit; sharp attack, then a slow twist */
         else if (S.noteK === "hold") { zoomX += .022 * nt * fxS; rotX = nd * .012 * nt * fxS; }
-        else if (S.noteK === "bum" || S.noteK === "tease") zoomX += .03 * nt * fxS;
+        else if (S.noteK === "bum" || S.noteK === "tease") zoomX += (.03 + .04 * Math.exp(-(S.noteP || 0) * 9)) * nt;
         if (S.noteIn < .45) { const inh = 1 - S.noteIn / .45; zoomX -= .045 * inh * fxS; hitDim = Math.max(hitDim, .35 * inh); }
         if (S.tease > 0) { const u = 1 - S.tease; zoomX += .05 * S.tease * Math.sin(u * 22) * fxS; rotX += nd * .02 * S.tease * Math.sin(u * 17) * fxS; }
         if (S.snareP > .5) shake = [shake[0] + (rnd() - .5) * .006 * S.snareP * hy * fxS, shake[1]]; }

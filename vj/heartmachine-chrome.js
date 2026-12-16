@@ -165,7 +165,12 @@ vec2 map(vec3 p){ vec3 q=p-vec3(0.,1.15,0.); q.xz=rot(uRot)*q.xz;
   r=opU(r,vec2(sh,3.));
   r=opU(r,vec2(p.y,9.)); return r; }
 vec3 shade(vec3 p, vec3 rd, float m){ vec3 n=calcN(p,.0012); float c=max(dot(-rd,n),0.); float ao=calcAO(p,n,.03);
-  if(m==1.||m==3.){ vec3 col=metal(rd,n,c,vec3(.95,.94,.92),.5)*ao+vec3(.09,.085,.08)*(.3+max(dot(n,normalize(vec3(-.3,1.,.6))),0.))*ao; col+=uAcc*pow(1.-c,3.)*.5*(.3+uP*uHy); return col; }
+  if(m==1.){ vec3 key=normalize(vec3(-.3,1.,.6)); float dif=.3+.7*sat(dot(n,key)*.6+.4);   // pearl: soft wrapped light, an iridescent sheen that shifts with the view angle, one broad soft highlight
+    vec3 iri=.5+.5*cos(6.2832*(vec3(0.,.33,.67)+(1.-c)*1.15+n.y*.18+uV*.02));
+    vec3 base=mix(vec3(.86,.84,.8),iri*vec3(1.,.95,.98),.22+.4*pow(1.-c,1.5));
+    vec3 col=base*dif*ao*.55+vec3(1.,.97,.95)*pow(sat(dot(reflect(rd,n),key)),18.)*.22*ao+env(reflect(rd,n))*.035*ao;
+    col+=vec3(1.,.85,.9)*pow(1.-c,4.)*.12*ao; col+=uAcc*pow(1.-c,3.)*.12*uP*uHy; return col; }
+  if(m==3.){ vec3 col=metal(rd,n,c,vec3(.95,.94,.92),.5)*ao+vec3(.09,.085,.08)*(.3+max(dot(n,normalize(vec3(-.3,1.,.6))),0.))*ao; col+=uAcc*pow(1.-c,3.)*.5*(.3+uP*uHy); return col; }
   if(m==2.){ vec3 col=vec3(.005)+env(reflect(rd,n))*.15; col+=uAcc*(uP*uHy*2.+3.*exp(-uDr*2.))*smoothstep(.05,.0,length((p-vec3(0.,1.15,0.)).xy)-.03); return col; }
   return vec3(0.); }
 vec3 floorGlow(vec3 p){ return uAcc*.04*exp(-length(p.xz)*1.2); }
@@ -241,7 +246,7 @@ export function HeartMachineChrome(gx, skip = []) {
   // supersampling as two cheap passes (a 2-sample loop in one shader doubles the inlined raymarch and the compile time)
   const rm = (p, T, a, u) => { if ((a.aa || 1) < 2) return gx.pass(p, T, { ...u, uW: 1, uJit: [0, 0] });
     gx.pass(p, T, { ...u, uW: .5, uJit: [.25, -.25] }); gx.pass(p, T, { ...u, uW: .5, uJit: [-.25, .25] }, "add"); };
-  let lastBeat = -1, lastDrop = 999;
+  let lastBeat = -1, lastDrop = 999, boneT0 = 0, boneLast = -9;
   const clips = {
     hmBox(T, a) { const o = Math.sin(a.now * .13) * .5, R = 5.4 - a.hy * .5 - a.P * .08;
       rm(pBox, T, a, { ...common(T, a, { uBeatS: 1 + beat2(a.phase) * (.04 + .06 * a.hy), uAcc: ACC[0] }), ...cam(add([Math.sin(o) * R, 1.35 + Math.sin(a.now * .21) * .18, Math.cos(o) * R], shake(a, 1)), [0, 1.15, 0], 1.5) }); },
@@ -249,7 +254,9 @@ export function HeartMachineChrome(gx, skip = []) {
       rm(pChrome, T, a, { ...common(T, a, { uBeatS: 1 + beat2(a.phase) * .05 * (.5 + a.hy), uRot: -.5 + Math.sin(a.now * .25) * .45 }), ...cam(add([.3, 1.45, R], shake(a, 1)), [0, 1.3, 0], 1.7) }); },
     hmSigilChip(T, a) { const t = a.now * .08;
       rm(pChip, T, a, { ...common(T, a), ...cam(add([Math.sin(t) * 1.2, 2.1 - a.hy * .3, 1.4 + Math.cos(t) * .3], shake(a, .6)), [0, 0, 0], 1.45, Math.sin(a.now * .1) * .08) }); },
-    hmBone(T, a) { rm(pBone, T, a, { ...common(T, a, { uRot: Math.sin(a.now * .15) * .5 }), ...cam(add([0, 1.3, 4.2 - a.hy * .4], shake(a, .8)), [0, 1.15, 0], 1.6) }); },
+    hmBone(T, a) { if (a.now - boneLast > .6) boneT0 = a.now; boneLast = a.now;   // each time it comes up: a slow push from the full form into the lattice, like the heart dive
+      const u = Math.min(1, (a.now - boneT0) / 22), e = u * u * (3 - 2 * u), z = 4.2 - 3.35 * e - a.hy * .2 * (1 - e), x = Math.sin(a.now * .11) * .25 * e;
+      rm(pBone, T, a, { ...common(T, a, { uRot: Math.sin(a.now * .15) * .5 * (1 - .6 * e) }), ...cam(add([x, 1.3 - .12 * e, z], shake(a, .8 * (1 - .7 * e))), [x * .3, 1.15, 0], 1.6 - .25 * e) }); },
     hmBillet(T, a) { const d = a.S.drop < 900 ? a.S.drop : 99, ex = Math.min(1.4, a.b * .45 + a.P * .12 * a.hy + (d < 4 ? Math.exp(-d * .8) * .9 : 0));
       rm(pBillet, T, a, { ...common(T, a, { uRot: -.4 + Math.sin(a.now * .12) * .25, uX: ex }), ...cam(add([.9, 1.05, 3.3], shake(a, .7)), [.2, .75, 0], 1.6) }); },
     hmArteries(T, a) { const x = a.now * (.25 + .5 * a.hy);

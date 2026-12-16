@@ -362,6 +362,25 @@ def hm_spk_drop():   # 4-beat one-shot: the stack blows apart on the hit (driver
         for i, o in enumerate(beams): t = ob(o["tgt"]); t.location = ((i - 1.5) * (1 + 2.5 * out), -3, 1.2 + out * (i % 2 - .5) * 2); t.keyframe_insert("location", frame=fr); o.data.energy = 9000 * (1 + 3 * math.exp(-b * 3)); o.data.keyframe_insert("energy", frame=fr)
     key_beats(n, f); render("hm_spk_drop", n)
 
-SHOTS = dict(hm_spk=hm_spk, hm_spk_drop=hm_spk_drop, hm_dive=hm_dive, hm_heart2=hm_heart2, hm_heart=hm_heart, hm_chrome=hm_chrome, hm_billet=hm_billet_loop, hm_billet_drop=hm_billet_drop)
+def hm_heartsprite():   # two RGBA stills of the anatomical heart alone (rest, beat) for the 2D clips (the octopus doors part onto it)
+    import hero2; hero2.hbox2(); materials(); studio(); bloom() if False else None
+    keep = set(); hb = ob("hv_beat")
+    for o in bpy.data.objects:
+        p = o
+        while p is not None and p != hb: p = p.parent
+        if p == hb: keep.add(o.name)
+    for o in bpy.data.objects:
+        if o.type == "MESH" and o.name not in keep: o.hide_render = True
+    sc = bpy.context.scene; sc.render.film_transparent = True; sc.render.resolution_x = sc.render.resolution_y = 640; sc.render.resolution_percentage = 100
+    for nm, loc, e in (("redcore", (0, -1.6, 1.4), 90), ("redrim", (0, 1.2, 1.6), 160), ("redtop", (0, -.5, 2.4), 40)):
+        L = bpy.data.lights.new(nm, "POINT"); L.energy = e; L.color = (1, .08, .04); L.shadow_soft_size = .3; o = bpy.data.objects.new(nm, L); bpy.context.collection.objects.link(o); o.location = loc
+    bpy.context.view_layer.update(); c = hb.matrix_world.translation
+    cam, tgt = camera((c.x, c.y - 3.9, c.z + .25), (c.x, c.y, c.z + .2), 50)
+    hm = bsdf(bpy.data.materials["h_heart2"]).inputs["Emission Strength"]; ve = bsdf(bpy.data.materials["h_vessel"]).inputs["Emission Strength"]
+    out = os.path.join(ROOT, "renders", "hm_heartsprite"); os.makedirs(out, exist_ok=True)
+    for nm, a, b in (("rest", .25, .6), ("beat", 2.6, 4.5)):
+        hm.default_value = a; ve.default_value = b; sc.render.filepath = os.path.join(out, nm); bpy.ops.render.render(write_still=True)
+
+SHOTS = dict(hm_heartsprite=hm_heartsprite, hm_spk=hm_spk, hm_spk_drop=hm_spk_drop, hm_dive=hm_dive, hm_heart2=hm_heart2, hm_heart=hm_heart, hm_chrome=hm_chrome, hm_billet=hm_billet_loop, hm_billet_drop=hm_billet_drop)
 if __name__ == "__main__":
     for s in (args or list(SHOTS)): SHOTS[s]()

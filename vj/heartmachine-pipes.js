@@ -38,8 +38,12 @@ vec3 shadeP(vec3 n, vec3 rd){ float c=max(dot(-rd,n),0.); vec3 key=normalize(vec
     return metal(rd,n,c,RED*.45,.15)*1.3+RED*uGlow*pulse*1.2*pow(c,.5)+RED*pow(1.-c,3.)*.12; }
   float br=.92+.08*sin(vU*vLen*600.); return (metal(rd,n,c,vec3(.9,.91,.94),.35)*1.9+vec3(.05)*dif)*br; }            // brushed alloy (collars)
 void main(){ vec3 rd=normalize(vW-uCamP), n=normalize(vN); float c=abs(dot(rd,n)); vec3 col;
-  if(uPrint>.5){ float edge=smoothstep(.5,.8,1.-c), hatch=smoothstep(.35,.5,abs(fract((vW.x+vW.y*.7+vW.z*.4)*14.)-.5)*2.)*(.25+.35*(1.-c));   // blueprint: white outline, hatched body
-    vec3 ink=vRun>=uNewest-.5?vec3(1.,.22,.15):vec3(.88,.98,1.); col=mix(vec3(.04,.16,.22),ink,sat(edge*1.3+hatch*.6)); col*=min(1.,vAge*3.)*(1.+uGlow*.15); o=vec4(col*uW,1.); return; }
+  if(uPrint>.5){   // blueprint as a technical drawing: opaque pipe bodies (hidden lines removed), a constant-width silhouette, dash-dot centre lines, joint rings
+    float w=max(fwidth(c),1e-4), sil=1.-smoothstep(.2,.2+w*1.6,c);
+    float s=vU*vLen, cl=(1.-smoothstep(.985-w*1.2,.985,c))*0.; cl=smoothstep(1.-w*2.2,1.-w*.6,c)*step(.3,fract(s*1.1))*(1.-step(.8,fract(s*1.1))*step(fract(s*1.1),.88));
+    float jt=min(vU,1.-vU)*vLen, ring=1.-smoothstep(.004,.004+fwidth(jt)*1.5,jt);
+    vec3 ink=vRun>=uNewest-.5?vec3(1.,.24,.16):vec3(.9,.97,1.), paper=vec3(.03,.12,.17)+vec3(.02,.05,.06)*pow(c,2.);
+    col=mix(paper,ink,sat(sil+cl*.55+ring*.5*step(2.5,vKind))); col*=min(1.,vAge*3.)*(1.+uGlow*.12); o=vec4(col*uW,1.); return; }
   col=shadeP(n,rd)*min(1.,vAge*4.+.2); col=aces(col*1.15); o=vec4(pow(col,vec3(1./2.2))*uW,1.); }`, ["hash", "noise", "sdf", "light"]);
 
 const BG = build(STUDIO + `

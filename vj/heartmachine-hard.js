@@ -2,6 +2,7 @@
 // everything printed and beaten up: halftone, woodcut, ink splatter, embossed metal, scratched vinyl, plus a live laser figure.
 // All drawn here from scratch; the refs set the mood only (no logos, no label text, no copied figures).
 // Same contract as vj/heartmachine-clips.js: scenes(P, hy, now, b) draw on a 480x216 2D context bound by bind().
+const HEART = (() => { const ld = n => { const i = new Image(); i.src = `assets/img/hm_heart_${n}.png`; return i; }; return typeof Image === "undefined" ? { rest: {}, beat: {} } : { rest: ld("rest"), beat: ld("beat") }; })();
 export function HeartMachineHard() {
   const W = 480, H = 216; let g = null, v = 1; const L = { beat: 0, phase: 0, bass: 0, drop: 999, hype: 0, sect: "" };
   const BLK = "#0b0a09", BONE = "#ece4d2", RED = "#e81c1c", YEL = "#ffd21e", RUST = "#ff5a1a";
@@ -180,7 +181,8 @@ export function HeartMachineHard() {
     const gap = Math.min(1, open) * W * .36, A = acc();
     // behind the doors: red light and the heart, beating
     const rg = g.createRadialGradient(W / 2, H / 2, 10, W / 2, H / 2, 200); rg.addColorStop(0, "#ff3a20"); rg.addColorStop(.35, "#8a0c06"); rg.addColorStop(1, "#140202"); g.fillStyle = rg; g.fillRect(0, 0, W, H);
-    const bt = 1 + kickPop() * .12; g.save(); g.translate(W / 2, H / 2); g.scale(bt, bt); heartPath(0, 0, 54); const hh = g.createRadialGradient(-16, -18, 4, 0, 0, 70); hh.addColorStop(0, "#ffb0a0"); hh.addColorStop(.35, "#e01818"); hh.addColorStop(1, "#300202"); g.fillStyle = hh; g.fill(); g.restore();
+    const bt = 1 + kickPop() * .1, hh = 176 * bt, hw = hh * HEART.rest.width / (HEART.rest.height || 1);   /* the real heart (anatomical render, same model as the glass box), brightening on the kick */
+    if (HEART.rest.complete && HEART.rest.naturalWidth) { g.drawImage(HEART.rest, W / 2 - hw / 2, H / 2 - hh / 2 + 6, hw, hh); g.globalAlpha = Math.min(1, kickPop() * 1.2 + b * .3); g.drawImage(HEART.beat, W / 2 - hw / 2, H / 2 - hh / 2 + 6, hw, hh); g.globalAlpha = 1; }
     g.strokeStyle = "rgba(255,200,180,.5)"; g.lineWidth = 1; for (let k = 0; k < 20; k++) { const a = k / 20 * Math.PI * 2 + now * .2; g.beginPath(); g.moveTo(W / 2 + Math.cos(a) * 80, H / 2 + Math.sin(a) * 80); g.lineTo(W / 2 + Math.cos(a) * (120 + kickPop() * 60), H / 2 + Math.sin(a) * (120 + kickPop() * 60)); g.stroke(); }
     for (const sd of [-1, 1]) { g.save(); const x0 = sd < 0 ? -gap : W / 2 + gap; g.beginPath(); g.rect(x0, 0, W / 2, H); g.clip(); g.translate(sd < 0 ? -gap : gap, 0);
       g.fillStyle = "#0d0d0e"; g.fillRect(0, 0, W, H); const sh = g.createLinearGradient(0, 0, W, H); sh.addColorStop(0, "rgba(255,255,255,.05)"); sh.addColorStop(1, "rgba(0,0,0,.3)"); g.fillStyle = sh; g.fillRect(0, 0, W, H);
