@@ -130,7 +130,7 @@ Ten track boards, one per song on the tapes (A sides then B sides), built from C
 |---|---|---|---|---|
 | A1 | exit | eXit | Chrome tribal sigil, round hill door, red grid; door blows open on the drop | Ready for review |
 | A2 | sludge | Sludge | Moving copperplate engraving: hooded procession, gothic nave, black sun, gold only | Ready for review |
-| A3 | convex | Convex | Optical bench: chrome ferrofluid (spikes = bands), glass torus lens, op-art floor | Ready for review |
+| A3 | convex | Convex | The game's Convex clips (exploded optics, ferrofluid, cymatics, glass torus, lens ray trace, gyroid, checker sphere) on the two-deck mixer + engine transitions; next: Blender hero films | In progress (Dec 16) |
 | A4 | gotthat | Got That | The game's six-dot clips (spruced) + live 3D mug head, koi rider, tube dancer, inflatable tube men; two decks + overlay, 16 transitions, FX rack, song-aware pacing | Ready for review |
 | A5 | heartmachine | Heart Machine | Black and bone, one violent accent (red/yellow/rust): hard set (laser robot, halftone skull, mandala, maw, splatter, doors that part on the drop, vinyl) + game clips + live 3D; mixer hit mode (bass shake, kick punch, bar invert, black breaks, pre-drop blackout); chrome set (7 raymarch/fluid clips, weight 3.5) + engraved speaker print; flow/chrome/burn transitions; star/hex/knot/collage/chip/myco/stack cut | Ready for review |
 | B1 | breakofdawn | Break of Dawn | Zebra op-art mountains, night to sunrise over the track, cursor-hand ring | Ready for review |
@@ -139,6 +139,6 @@ Ten track boards, one per song on the tapes (A sides then B sides), built from C
 | B4 | exenterate | Exenterate | CT scan of a boombox; parts slide out on the drop | Ready for review |
 | B5 | viscous | Viscous | Honey, oil and cream under glass; drips; crown + comb on the drop | Ready for review |
 
-Lab demos (n = LAB, manual): heartmachinerm (v0.2 raymarch), gotthatsketch (ink sketchbook, Clint preferred the original), marbled, murmuration, tectonic, orchard, chromatophore, cathedral, reliquary. Abyssal and Lichen were cut (Dec 2026).
+Lab demos (n = LAB, manual): heartmachinerm (v0.2 raymarch), convexrm (v0.2 raymarch optical bench), gotthatsketch (ink sketchbook, Clint preferred the original), marbled, murmuration, tectonic, orchard, chromatophore, cathedral, reliquary. Abyssal and Lichen were cut (Dec 2026).
 
 IP line for Pac Man Flip: genre mechanics only. No Pac-Man character, ghosts, maze layout or logo.

@@ -18,6 +18,7 @@ import cathedral from "./cathedral.js";
 import reliquary from "./reliquary.js";
 import gotthatsketch from "./gotthatsketch.js";
 import heartmachinerm from "./heartmachinerm.js";
+import convexrm from "./convexrm.js";
 export const TRACKS = [exit, sludge, convex, gotthat, heartmachine, breakofdawn, pacmanflip, catfilm, exenterate, viscous];
-export const LAB = [marbled, murmuration, tectonic, orchard, chromatophore, cathedral, reliquary, gotthatsketch, heartmachinerm].map(b => ({ ...b, n: "LAB", manual: true }));
+export const LAB = [marbled, murmuration, tectonic, orchard, chromatophore, cathedral, reliquary, gotthatsketch, heartmachinerm, convexrm].map(b => ({ ...b, n: "LAB", manual: true }));
 export const BOARDS = [...TRACKS, ...LAB];
