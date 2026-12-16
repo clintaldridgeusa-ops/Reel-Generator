@@ -28,6 +28,22 @@ float H(vec2 p, float lod){
 float LOD(float t){ return exp(-t*.028); }
 vec3 nrm(vec2 p, float t){ float e=.012+t*.004, l=LOD(t); vec2 d=vec2(e,0.);
   return normalize(vec3(-(H(p+d.xy,l)-H(p-d.xy,l))/(2.*e),1.,-(H(p+d.yx,l)-H(p-d.yx,l))/(2.*e))); }
+/* marbled ink in the liquid (Clint 12/16: the surface like the hmInk marbling, in this board's colours): triple domain warp, sheared by a slow swirl,
+   banded into sharp ink layers; world space, so it runs to the horizon with no seams */
+float vn(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x),f.y); }
+float fb(vec2 p){ float a=.5, s=0.; for(int i=0;i<4;i++){ s+=a*vn(p); p=p*2.03+vec2(1.7,9.2); a*=.5; } return s; }
+uniform float uMarT, uMarA;
+vec3 marble(vec2 p, float t){ p*=.32; float r=length(p); p=rot(.5*sin(r*.9-uMarT*.6)+uMarT*.05)*p;   /* slow swirl: eddies wind up around the centre */
+  vec2 cc=floor(p*.6+.5)/.6; vec2 dp=p-cc; float sw=2.6*exp(-dot(dp,dp)*2.2)*(h21(cc)-.5); p=cc+rot(sw*(1.+.4*sin(uMarT*.3)))*dp;   /* eddies: each cell winds its paint into a spiral */
+  vec2 q=vec2(fb(p+uMarT*.07),fb(p+vec2(5.2,1.3)-uMarT*.05));
+  vec2 w=vec2(fb(p+uMarA*q+vec2(1.7,9.2)+uMarT*.04),fb(p+uMarA*q+vec2(8.3,2.8)));
+  float m=fb(p+uMarA*1.3*w);
+  float b=fract(m*9.+w.x*1.4), e=smoothstep(.0,.06,b)*smoothstep(1.,.94,b);   /* thin dark seams between layers, like poured paint */
+  float k=floor(m*9.+w.x*1.4); float sel=fract(k*.381966);
+  vec3 c0=mix(vec3(.02,.01,.03),vec3(.85,.8,.72),uMilk), c1=vec3(1.,.36,.05), c2=vec3(.42,.14,1.), c3=mix(vec3(.95,.88,.76),vec3(.08,.06,.1),uMilk), c4=vec3(1.,.62,.12);
+  vec3 c=sel<.22?c0:sel<.5?c1:sel<.7?c2:sel<.8?c3:c4;
+  c=mix(c,c*.2,1.-e)*(.8+.6*w.y);
+  return c*exp(-t*.012*(1.-uMilk)); }
 /* black studio in world space: overhead strips, a tall key strip, orange/violet bounce on the horizon */
 /* checker ceiling (Clint 12/16): an infinite box-filtered checker overhead, so the sky is never empty and the liquid mirrors it */
 float chkC(vec2 p, vec2 w){ w=max(w,vec2(1e-4)); vec2 i=2.*(abs(fract((p-.5*w)*.5)-.5)-abs(fract((p+.5*w)*.5)-.5))/w; return .5-.5*i.x*i.y; }
@@ -79,10 +95,10 @@ void main(){ float asp=uRes.x/uRes.y; vec2 q=(vUv-.5)*vec2(asp,1.);
   else if(hit>.5){ vec3 p=ro+rd*t; vec3 n=nrm(p.xz,t); float l=LOD(t);
     if(sg>0.){
       vec3 r=reflect(rd,n); if(r.y<.005) r.y=.005+(.005-r.y)*.3; r=normalize(r);
-      float cs=max(dot(-rd,n),0.), fr=mix(.3,.04,uMilk)+(1.-mix(.3,.04,uMilk))*pow(1.-cs,5.);
+      float cs=max(dot(-rd,n),0.), fr=.06+.94*pow(1.-cs,5.);   /* glossy ink: the marble shows face-on, the checker ceiling at grazing angles */
       vec3 rc=env(r); float tr=ball(p,r); if(tr>0.) rc=ballCol(p+r*tr,r);
       vec3 L=normalize(vec3(.8,.28,.3)); float ld=max(dot(n,L),0.);
-      vec3 body=mix(vec3(.003,.0028,.004),milk*(.06+1.25*ld*ld)+milk*.1*max(dot(n,-L),0.)*vec3(1.,.8,.6),uMilk);
+      vec3 body=marble(p.xz,t)*(.35+.9*ld+.25*max(dot(n,vec3(0.,1.,0.)),0.));
       c=body*(1.-fr)+rc*fr;
       float crest=sat((p.y/max(uHmax,.01))*1.2-.25);
       vec2 gc=p.xz*30., g=floor(gc); float sp=step(.985,h21(g+floor(uT*9.)))*smoothstep(.22,.04,length(fract(gc)-.5-(h22(g)-.5)*.4))*crest*uHi*exp(-t*.12);
@@ -168,7 +184,7 @@ export function ConvexPlane(gx) {
       const hi = (S.high || 0) * (.4 + hy) + (S.hatP || 0) * .6;
       gx.pass(pP, T, { uRes: [T.w, T.h], uTime: t, uFrame: 0, uCamPos: [cx, st.y, cz], uCamTa: [tx, ty, tz], uRoll: st.roll, uFoc: 1.7 - .25 * hy - .55 * st.lu,
         uSrc: src, uRing: ring, uK: 4.4, uW: 2.4 + 1.2 * hy, uHmax: hm, uHi: hi, uMilk: v % 2, uBallY: st.ballY,
-        uFlash: S.drop < 2 ? Math.exp(-S.drop * 2.5) : 0, uT: t, uWarp: .3 + .2 * hy });
+        uFlash: S.drop < 2 ? Math.exp(-S.drop * 2.5) : 0, uT: t, uWarp: .3 + .2 * hy, uMarT: (st.mt = (st.mt || 0) + dt * (.35 + .9 * hy + (S.drop < 3 ? 1.5 : 0))), uMarA: 2.2 + 1.4 * (S.bass || 0) + 1.2 * ((S.noteK === "blah" || S.noteK === "hold") ? S.note || 0 : 0) });
     },
   };
   const need = { cxPlane: [pP] };

@@ -240,7 +240,12 @@ export function ConvexLive(gx) {
       gG.setTransform(sc, 0, 0, sc, (W - 480 * sc) / 2, (H - 216 * sc) / 2); gy.bind(gG, a.v, a.S); gG.save(); gy.scenes.gyroid(a.P, a.hy, a.now, a.b); gG.restore();
       gx.upload(texG, cvG); gx.pass(pC, T, { tC: texG }); },
     cxPlate(T, a) { const S = a.S, bt = Math.floor(S.beat), W = Math.min(T.w, 1920), H = Math.round(W * T.h / T.w);
-      if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
+      if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H;
+        /* prime: draw both looks fully finished (every panel, label size and the drop callout) once per size, off screen; the first time the
+           sheet reached its last stage live it stalled ~200 ms on the 3080 (A3 12/16) */
+        for (const lk of [0, 1]) { const R0 = rnd(7), p0 = { v: lk, R: R0, look: lk, b0: 0, draw: 1, ex: 1, pop: new Array(8).fill(.5), call: new Array(8).fill(1), flash: new Array(8).fill(.5), lb: 0, spin: 0, hatI: 0, rev: lk, stains: [0, 1, 2, 3].map(() => [R0(), R0(), .3]) };
+          try { plateDraw(g2, W, H, p0, { ...a, v: lk, S: { ...a.S, drop: .8, hat: 1 } }); } catch (e) {} }
+        gx.upload(tex, cv); }
       if (!pl || pl.v !== a.v) { const R = rnd(a.v * 331 + 9); pl = { v: a.v, R, look: a.v % 2, b0: S.beat, draw: 0, ex: 1, pop: new Array(8).fill(0), call: new Array(8).fill(0), flash: new Array(8).fill(0), lb: bt, spin: 0, hatI: -1, rev: a.v, stains: [0, 1, 2, 3].map(() => [R(), R(), .2 + R() * .4]) }; }
       pl.draw = Math.min(1, (S.beat - pl.b0 + (S.phase || 0)) / 12);   // the sheet draws itself in over 12 beats
       if (bt !== pl.lb) { pl.lb = bt; const i = bt % 8; pl.pop[i] = 1; if (pl.draw * 9 - i >= 1 && pl.call[i] === 0) pl.call[i] = .01; pl.flash[i] = 1; }
