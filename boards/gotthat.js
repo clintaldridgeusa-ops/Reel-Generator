@@ -3,16 +3,20 @@
 import { GotThatClips } from "../vj/gotthat-clips.js";
 import { createMixer } from "../vj/mixer.js";
 import { GotThat3D } from "../vj/gotthat3d.js";
+import { GotThatR2 } from "../vj/gotthat-r2.js";
 
 export default {
   id: "gotthat", n: "A4", title: "GOT THAT", track: "Got That", energy: .6, phrase: 64, aspect: 480 / 216, scale: 1,
   concept: "Clint's six-dot smiley world (smiley, tube dancer, mug head, pillar ghosts, melting cube, resonator, peekers, koi rider) mixed live like a VJ: two decks, an overlay layer, transitions picked by the section of the song, and an FX rack that rides the kick.",
   tech: "Canvas2D clips at 2x on decks A/B/C; GPU mix pass (13 transitions, 7 blend modes, zoom/rotate feedback, mirror fold) into a ping-pong; FX pass (zoom pulse, RGB split, ghost difference, glitch rows, hue drift, strobe, drop flash, grain, scanlines, quiet dim). Director: intro/build/peak/breakdown from hype + drops.",
   post: { exposure: 1, tonemap: 0, gamma: [.4545, .4545, .4545], bloom: .12, halation: 0, vignette: .2, grain: 0, ca: 0, sat: 1 },
-  create(E) { const g3 = GotThat3D(E.gx), clips = GotThatClips();
+  create(E) { const g3a = GotThat3D(E.gx), r2 = GotThatR2(E.gx), clips = GotThatClips();
+    const g3 = { progs: [...g3a.progs, ...r2.progs], loading: Promise.all([g3a.loading, r2.loading]), ok: n => n in r2.clips ? r2.ok(n) : g3a.ok(n), clips: { ...g3a.clips, ...r2.clips } };
     /* Clint 12/16: kill the 2D koi + 2D tubeman (3D versions stay) */
     clips.scenes = { ...clips.scenes }; delete clips.scenes.koi; delete clips.scenes.tubeman; clips.hot = clips.hot.filter(n => n !== "koi" && n !== "tubeman");
-    const set = { ...clips, gpu: g3, hot: [...clips.hot, "mughead3d", "koi3d", "tube3d", "inflate3d"], accents: ["#ff8a2a", "#ff8ac8", "#8a6ad8", "#f3e6cf"], blends: ["multiply", "screen", "overlay", "lighten", "difference"],
-      noMirror: ["resonator", "peek", "mughead3d", "koi3d", "tube3d", "inflate3d"], minBeat: { resonator: 72 }, busy: ["cube", "peek", "resonator"], dropFavs: ["inflate3d"] };
+    /* Clint 12/16 round 2: the 2D resonator sheet is replaced by the 3D HWR-1 (hwr3d) */
+    delete clips.scenes.resonator; delete clips.scenes.peek; clips.hot = clips.hot.filter(n => n !== "peek");   /* peek -> peek2 */
+    const set = { ...clips, gpu: g3, hot: [...clips.hot, "mughead3d", "koi3d", "tube3d", "inflate3d", "hwr3d", "peek2", "campfire"], accents: ["#ff8a2a", "#ff8ac8", "#8a6ad8", "#f3e6cf"], blends: ["multiply", "screen", "overlay", "lighten", "difference"],
+      noMirror: ["peek2", "campfire", "mughead3d", "koi3d", "tube3d", "inflate3d", "hwr3d"], minBeat: { hwr3d: 48 }, clean: ["hwr3d", "peek2", "campfire"], busy: ["cube", "peek2", "hwr3d"], dropFavs: ["inflate3d"] };
     return createMixer(E, set, { res: 2, force: () => window.GT_SCENE }); },
 };

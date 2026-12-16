@@ -69,7 +69,7 @@ export function drawTree(gx, model, target, prog, base, pose = {}, deform = {}, 
     const W = M4.mul(parentW, local); let dr = droot; if (deform[n.name]) dr = { W, inv: M4.inv(W), u: deform[n.name] };
     if (n.mesh !== undefined) for (const pr of model.meshes[n.mesh]) { if (opt.only && !opt.only(pr.mat)) continue;
       const uM = dr ? dr.W : W, uL = dr ? M4.mul(dr.inv, W) : M4.id(), du = dr ? dr.u : {};
-      const draw = (outline) => { prog.use({ ...base, ...du, uM, uL, uCol: P.col || pr.mat.col, uEmis: pr.mat.emis, ...(opt.matU ? opt.matU(pr.mat) : {}), uOut: outline ? (opt.outline ?? .02) : 0, uInkPass: outline ? 1 : 0 });
+      const draw = (outline) => { prog.use({ ...base, ...du, uM, uL, uCol: P.col || pr.mat.col, uEmis: pr.mat.emis, ...(opt.matU ? opt.matU(pr.mat) : {}), uOut: outline ? (opt.outlineOf ? opt.outlineOf(pr.mat) : (opt.outline ?? .02)) : 0   /* opt.outlineOf(mat): per-material ink width (thin ray/scale lines) */, uInkPass: outline ? 1 : 0 });
         gl.bindVertexArray(pr.vao); gl.drawElements(gl.TRIANGLES, pr.n, pr.type, 0); };
       gl.enable(gl.CULL_FACE); gl.cullFace(gl.BACK); draw(false);
       if (!opt.noOutline && !pr.mat.emis) { gl.cullFace(gl.FRONT); draw(true); }
