@@ -5,7 +5,7 @@
    (the board also keeps the dry exFilmSpin). Own code. */
 import { build } from "../glsl/chunks.js";
 
-const ND = 18;
+const ND = 24;
 const WET = `uniform sampler2D tSrc; uniform vec4 uD[${ND}]; uniform vec4 uTrl[${ND}]; uniform float uOn, uT;
 void main(){ vec2 fc=gl_FragCoord.xy, uv=fc/uRes; float asp=uRes.x/uRes.y; vec2 p=vec2(uv.x*asp,uv.y);
   vec2 off=vec2(0.); float rim=0., spec=0., cov=0., trail=0.;
@@ -40,10 +40,12 @@ export function ExitWet(gx, src, all = () => ({})) {   /* debug: window.EX_WET_S
   const clips = {
     exSpinWet(Tg, a) { const S = a.S, t = a.now, hy = a.hy, bt = Math.floor(S.beat); const asp = Tg.w / Tg.h;
       const T = T2(Tg), dbg = window.EX_WET_SRC && all()[window.EX_WET_SRC]; (dbg || src.clips.exFilmSpin)(T, a);
-      if (!st || st.v !== a.v) { st = { v: a.v, lt: t, lb: bt, D: [] }; for (let i = 0; i < 10; i++) st.D.push(spawn(R() * asp, .1 + R() * .9, .018 + R() * .05)); }
+      if (!st || st.v !== a.v) { st = { v: a.v, lt: t, lb: bt, ld: S.drop, D: [] }; for (let i = 0; i < 10; i++) st.D.push(spawn(R() * asp, .1 + R() * .9, .018 + R() * .05)); }
       const dt = Math.min(1 / 20, Math.max(1 / 240, t - st.lt)); st.lt = t;
       if (bt !== st.lb) { st.lb = bt; const n = 1 + (R() < .3 + .5 * hy ? 2 : 0);   /* a kick flicks a little spatter onto the glass */
-        for (let i = 0; i < n; i++) st.D.push(spawn(R() * asp, .2 + R() * .8, .008 + R() * .02)); }
+        for (let i = 0; i < n; i++) st.D.push(spawn(R() * asp, .2 + R() * .8, .015 + R() * .03)); }
+      if (S.drop < st.ld - .5) for (let i = 0; i < 9; i++) { const d = spawn(R() * asp, .15 + R() * .85, .04 + R() * .045); d.stick = .1 + R() * .4; st.D.push(d); }   /* the drop slaps a splash onto the glass */
+      st.ld = S.drop;
       for (const d of st.D) { d.age += dt;
         if (d.r > .022) { d.stick -= dt; if (d.stick < 0) { d.vy = Math.min(d.vy + dt * (.25 + d.r * 6), .35); if (R() < dt * 1.5) d.stick = .15 + R() * .5; }   /* stick-slip */
           else d.vy *= Math.exp(-dt * 10); }
