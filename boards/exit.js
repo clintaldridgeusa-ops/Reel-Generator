@@ -6,6 +6,7 @@ import { ExitLive } from "../vj/exit-live.js";
 import { ExitLive2 } from "../vj/exit-live2.js";
 import { ExitLive3 } from "../vj/exit-live3.js";
 import { ExitDancer } from "../vj/exit-dancer.js";
+import { ExitWet } from "../vj/exit-wet.js";
 import { VideoClips } from "../vj/videoclips.js";
 // Cycles films (tools/blender/exit.py), beat-locked at 140 BPM; CPU previews until the 3080 masters land.
 // Round 3 (12/17): splash, splash-drop and trefoil films cut by Clint. Round 4 (12/17): coral film and every game wall clip cut (Clint: hate); only ex_spin remains.
@@ -17,13 +18,13 @@ export default {
   concept: "Clint's own Vague Unit / Sortof Yes world: liquid chrome that keeps pulling itself together into his name, his collage cover slapped up on the beat, his 70s flourish roaming and reaching, his figure radiating rings, no game wall clips (cut round 4).",
   tech: "exDrops metaball height field (chrome domes, letter distance fields from tools/exit_masks.py); exSplash raymarched splat star; exStickers GPU collage (SDF panels, his wordmark sticker from its field); exFlourish live mirrored quadratic-curve flourish; exSpiral rings on his figure's signed distance; Cycles chrome-spin film; quartz + stencil transitions; song-aware director.",
   post: { exposure: 1, tonemap: 0, gamma: [.4545, .4545, .4545], bloom: .12, halation: 0, vignette: .2, grain: 0, ca: 0, sat: 1 },
-  create(E) { const clips = ExitClips(), lv0 = ExitLive(E.gx), lv2 = ExitLive2(E.gx), lv3 = ExitLive3(E.gx), dn = ExitDancer(E.gx), gv = VideoClips(E.gx, FILM), src = [dn, lv3, lv2, lv0, gv], own = n => src.find(s => s.clips[n]);
-    const lv = { progs: [...dn.progs, ...lv3.progs, ...lv2.progs, ...lv0.progs], ok: n => { const s = own(n); return !!s && s.ok(n); }, clips: Object.assign({}, lv0.clips, lv2.clips, lv3.clips, dn.clips, gv.clips) }, LV = Object.keys(lv.clips);
+  create(E) { const clips = ExitClips(), lv0 = ExitLive(E.gx), lv2 = ExitLive2(E.gx), lv3 = ExitLive3(E.gx), dn = ExitDancer(E.gx), gv = VideoClips(E.gx, FILM), wt = ExitWet(E.gx, gv, () => lv.clips), src = [wt, dn, lv3, lv2, lv0, gv], own = n => src.find(s => s.clips[n]);
+    const lv = { progs: [...wt.progs, ...dn.progs, ...lv3.progs, ...lv2.progs, ...lv0.progs], ok: n => { const s = own(n); return !!s && s.ok(n); }, clips: Object.assign({}, lv0.clips, lv2.clips, lv3.clips, dn.clips, gv.clips, wt.clips) }, LV = Object.keys(lv.clips);
     /* round 3 (Clint's 12/17 review): the droplet logos are the star; splat star, collage, flourish and rings beside them */
-    const W = { exDrops: 6, exSplash: 4, exStickers: 4, exFlourish: 4.5, exSpiral: 4, exFilmSpin: 5, exBlob: 4, exTunnel: 4.5, exBismuth: 4.5, exDancer: 5 };
+    const W = { exDrops: 6, exSplash: 4, exStickers: 4, exFlourish: 4.5, exSpiral: 4, exFilmSpin: 2.5, exSpinWet: 2.5, exBlob: 4, exTunnel: 4.5, exBismuth: 4.5, exDancer: 5 };
     const set = { ...clips, scenes: {}, hot: LV, first: "exDrops", gpu: lv, weight: k => W[k] ?? 1.5, clean: LV, busy: LV, noOverlay: LV, crisp: ["exFlourish"], accents: ["#e8ff1a", "#ff2a1a", "#f4f1e6", "#7a5cff"], blends: ["screen", "difference", "exclusion", "lighten"],
       transAdd: ["flow", "chrome", "wash", "echo", "swarm", "quartz", "stencil", "quartz", "stencil"], recentN: 4, transMin: { stencil: 2.6 }, transTex: k => k === "stencil" ? lv2.logoTex() : null,
       gaps: { intro: [32, 32], build: [32, 16, 32], peak: [16, 32, 16, 32], breakdown: [32, 64] },
-      noMirror: LV, noInv: LV, dropFavs: ["exDrops", "exDrops", "exFlourish", "exSplash", "exStickers", "exTunnel", "exBismuth", "exDancer"], noWarm: FN };
+      noMirror: LV, noInv: LV, dropFavs: ["exDrops", "exDrops", "exFlourish", "exSplash", "exStickers", "exTunnel", "exBismuth", "exDancer"], noWarm: [...FN, "exSpinWet"] };
     return createMixer(E, set, { res: 2, hd: true, force: () => window.GT_SCENE }); },
 };
