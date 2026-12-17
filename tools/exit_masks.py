@@ -52,3 +52,14 @@ fd=np.dstack([e>>8,e&255,np.zeros_like(e),np.full_like(e,255)]).astype(np.uint8)
 Image.fromarray(fd,'RGBA').save('/tmp/masks/figsdf.png')
 js='// eXit masks from Clint\'s own art (cleared 12/16). Built by tools/exit_masks.py.\n// logos: R = Sortof Yes letters, G = Vague Unit letters, as fields (.5 = edge, +1/96 per px inside). figsdf: his figure\'s signed distance over the frame,\n// d = ((R*256+G)/65535)*1.75-.25 in frame heights (+ outside), frame 1024x461 = 480:216, figure .62 tall, centred.\nexport const MASKS = '+json.dumps({'logos':url(Image.open('/tmp/masks/logos.png')),'figsdf':url(Image.open('/tmp/masks/figsdf.png'))})+';\n'
 open('/home/user/reel-generator/assets/img/exit-masks.js','w').write(js); print('ok',len(js))
+# letter outlines for the Cycles lazy-susan film (tools/blender/exit.py ex_spin): smooth contours of each wordmark's distance field,
+# in units of the logo height (x centred, y up). Even-odd fill gives the counters.
+import contourpy
+def outlines(m):
+    d=nd.gaussian_filter(sdf(m,1),1.2); g=contourpy.contour_generator(z=d, line_type='Separate'); H=m.shape[0]; out=[]
+    for ln in g.lines(0.):
+        if len(ln)<12: continue
+        ln=ln[::2]; out.append([[round((x-m.shape[1]/2)/H*2,4), round((H/2-y)/H*2,4)] for x,y in ln])   # logo box height = 2 units
+    return out
+json.dump({'soy':outlines(S),'vu':outlines(V)}, open('/home/user/reel-generator/tools/blender/exit_logos.json','w'))
+print('outlines ok')

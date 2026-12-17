@@ -1,12 +1,12 @@
 # eXit (A1) film clips, round 2 (Clint 12/16 "Both, films first"): Cycles heroes from his own Vague Unit / Sortof Yes covers (his brand, cleared).
 # Black studio, orange key + violet rim, cream ink; holo thin-film colour only on the liquid chrome.
 # Run:  blender -b -P tools/blender/exit.py -- --gpu [shot ...]      (preview here: /opt/bvenv/bin/python tools/blender/exit.py --preview [shot])
-# Shots (140 BPM, beat-locked):
-#   ex_splash       8-beat loop: the mirrored liquid-chrome splash creature in front of an orange/violet sun; the bulbs swell on every kick,
-#                   arms sway on a closed path, loose drops bob; camera drifts on a closed path. Metaballs, so the liquid joins and parts by itself.
-#   ex_splash_drop  4-beat one-shot: the hit flings the arms long and sprays the loose drops (they neck off the tips), hang, everything snaps home.
-#   ex_coral        16-beat loop: a holey bone-coral sculpture, ember light inside its holes, two chrome orbs riding tilted orbit rings, one full turn.
-#   ex_trefoil      8-beat loop: a clear thin-film glass trefoil blob turning a third of a turn (3-fold symmetric, so it loops), pulsing on the kick.
+# Shots (140 BPM, beat-locked). Round 3 (Clint's 12/17 review): splash, splash-drop and trefoil films cut.
+#   ex_coral  16-beat loop: a bone lattice like his Sortof Yes cover: thick crusty struts around big see-through holes, branchy spurs,
+#             glass orbs sitting in the holes, two chrome orbs riding tilted orbit rings, the orange/violet bar behind; one full turn.
+#   ex_spin   32-beat loop (8 bars): his wordmark medallion in chrome on a lazy susan. One face is Sortof Yes, the other Vague Unit;
+#             each half turn eases (it dwells facing camera, the edge passes fast on the kick), so the name swaps every 4 bars.
+#             Light boards out of shot for the reflections; behind it a holo ripple pool with a drip falling in and a warped checker ribbon.
 import bpy, bmesh, math, os, sys, random
 from mathutils import Vector
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -31,6 +31,8 @@ def M(name):
         L.new(tc.outputs["Object"], mp.inputs["Vector"]); L.new(mp.outputs["Vector"], nz.inputs["Vector"])
         bp = N.new("ShaderNodeBump"); bp.inputs["Strength"].default_value = .04; L.new(nz.outputs["Fac"], bp.inputs["Height"]); L.new(bp.outputs["Normal"], b.inputs["Normal"])
     elif name == "ex_orb": setp(b, Base=(.9, .9, .92, 1), Metal=1, Rough=.02)
+    elif name == "ex_plate":   # the medallion body: dark polished chrome so the raised letters (holo chrome) pop off it
+        setp(b, Base=(.12, .11, .14, 1), Metal=1, Rough=.22)
     elif name == "ex_glass":
         setp(b, Base=(1, 1, 1, 1), Rough=.01, Trans=1, IOR=1.48)
         for k, v in (("Thin Film Thickness", 520.), ("Thin Film IOR", 1.35), ("Dispersion", .35)):
@@ -42,7 +44,11 @@ def M(name):
         r.color_ramp.elements[1].position = .85; r.color_ramp.elements[1].color = (0, 0, 0, 1); e2 = r.color_ramp.elements.new(.45); e2.color = (1., .32, .03, 1)
         L.new(ao.outputs["AO"], r.inputs["Fac"]); L.new(r.outputs["Color"], b.inputs["Emission Color"]); b.inputs["Emission Strength"].default_value = 3.5
         nz = N.new("ShaderNodeTexNoise"); nz.inputs["Scale"].default_value = 38; nz.inputs["Detail"].default_value = 8
-        bp = N.new("ShaderNodeBump"); bp.inputs["Strength"].default_value = .35; L.new(nz.outputs["Fac"], bp.inputs["Height"]); L.new(bp.outputs["Normal"], b.inputs["Normal"])
+        vo = N.new("ShaderNodeTexVoronoi"); vo.inputs["Scale"].default_value = 34; vo.feature = "F1"; vo.inputs["Randomness"].default_value = 1.   # the pitted crust: a dark pit at every cell centre
+        pr = N.new("ShaderNodeValToRGB"); pr.color_ramp.elements[0].color = (.06, .045, .04, 1); pr.color_ramp.elements[0].position = .08; pr.color_ramp.elements[1].position = .3; pr.color_ramp.elements[1].color = CR
+        L.new(vo.outputs["Distance"], pr.inputs["Fac"]); L.new(pr.outputs["Color"], b.inputs["Base Color"])
+        ad = N.new("ShaderNodeMath"); ad.operation = "ADD"; L.new(nz.outputs["Fac"], ad.inputs[0]); L.new(vo.outputs["Distance"], ad.inputs[1])
+        bp = N.new("ShaderNodeBump"); bp.inputs["Strength"].default_value = .55; L.new(ad.outputs[0], bp.inputs["Height"]); L.new(bp.outputs["Normal"], b.inputs["Normal"])
     elif name == "ex_ring":   # thin orbit ring: glowing orange wire
         N.clear(); out = N.new("ShaderNodeOutputMaterial"); e = N.new("ShaderNodeEmission"); e.inputs["Color"].default_value = OR; e.inputs["Strength"].default_value = 4
         L.new(e.outputs[0], out.inputs["Surface"])
@@ -75,81 +81,31 @@ def scene(sun=True):
             e.inputs["Strength"].default_value = s; o2 = N.new("ShaderNodeOutputMaterial"); m.node_tree.links.new(e.outputs[0], o2.inputs[0]); fin(t, m)
 def kick(ph): return math.exp(-ph * 7)
 
-# ---------------- the splash creature (metaballs: the liquid joins and parts on its own) ----------------
-ARMS = [(.78, 1.25, .24), (-.02, 1.42, .21), (-.84, 1.2, .25)]   # angle, length, bulb radius
-def creature():
-    mb = bpy.data.metaballs.new("splash"); mb.resolution = .06; mb.render_resolution = .028 if RL.PREVIEW else .011; mb.threshold = .6
-    o = bpy.data.objects.new("splash", mb); bpy.context.collection.objects.link(o); fin(o, "ex_chrome", smooth=False)
-    E = {}
-    def ball(key, r): e = mb.elements.new(); e.type = "BALL"; e.radius = r; e.stiffness = 2.; E[key] = (e, r); return e
-    for k, (z, r) in enumerate(((.55, .46), (0., .38), (-.62, .48), (1.02, .2), (-1.12, .18), (.28, .26), (-.32, .28), (-.88, .2))): ball(("sp", k), r)
-    for sd in (1, -1):
-        for i in range(3):
-            for j in range(12): ball(("arm", sd, i, j), 0)
-        for i in range(3): ball(("drop", sd, i), 0)
-    return o, E
-SPINE_Z = (.55, 0., -.62, 1.02, -1.12, .28, -.32, -.88)
-def pose(E, fr, a, k, fling=0., spray=0.):
-    """a: loop phase (radians), k: kick envelope, fling/spray: drop amounts. Keyframes every element."""
-    sw = lambda i, f=1.: math.sin(a * f + i * 1.9)
-    for kk in range(8):
-        e, r = E[("sp", kk)]; e.co = (0, .03 * sw(kk), SPINE_Z[kk] + .02 * sw(kk, 2)); e.radius = r * (1 + (.12 * k if kk in (0, 2) else .04 * k))
-        e.keyframe_insert("co", frame=fr); e.keyframe_insert("radius", frame=fr)
-    for sd in (1, -1):
-        for i, (an0, L0, rb) in enumerate(ARMS):
-            an = an0 + .07 * sw(i) * sd + .05 * math.sin(2 * a + i); L = L0 * (1 + .55 * fling) * (1 + .03 * math.sin(a + i * 2.4))
-            curve = (.22 + .08 * sw(i, 1)) * (-1 if i == 0 else 1 if i == 2 else .3) * (1 + .6 * fling)
-            for j in range(12):
-                s = .1 + .9 * j / 11; aa = an + curve * s * .5
-                x = sd * (.08 + math.cos(aa) * L * s); z = .02 + .12 * (1 - i) + math.sin(aa) * L * s
-                y = .12 * math.sin(i * 2.3) * s
-                r = (.06 + (rb - .06) * s ** 2.6) * 1.62 * (1 + (.3 * k if j == 11 else .1 * k))
-                if fling > 0 and j == 11: r *= 1 + .25 * fling
-                e, _ = E[("arm", sd, i, j)]; e.co = (x, y, z); e.radius = r; e.keyframe_insert("co", frame=fr); e.keyframe_insert("radius", frame=fr)
-            # loose drop beyond the tip (between arms i and i+1 for the last three, beyond arm 0 for the first)
-            an2 = an + (.42, -.4, -.38)[i]; d = L0 * 1.32 + .3 + 2.4 * spray * (.7 + .3 * math.sin(i * 3.1))
-            e, _ = E[("drop", sd, i)]; e.co = (sd * (.1 + math.cos(an2) * d), .05 * math.sin(i + a), .02 + .12 * (1 - i) + math.sin(an2) * d + .05 * math.sin(a + i * 2))
-            e.radius = (.12 + .03 * math.sin(i * 5.1)) * 1.6 * (1 + .25 * k) * (1 - .25 * spray); e.keyframe_insert("co", frame=fr); e.keyframe_insert("radius", frame=fr)
-
-def cam_splash(lens=50, d=10.2):
-    cam, tgt = camera((0, -d, .1), (0, 0, .02), lens); cam.data.dof.aperture_fstop = 8; return cam, tgt
-def ex_splash():
-    reset(); scene(); o, E = creature(); cam, tgt = cam_splash(); n = RL.frames(8)
-    def f(fr, b):
-        a = math.tau * (fr - 1) / n; k = kick(b % 1); pose(E, fr, a, k)
-        cam.location = (1.1 * math.sin(a), -10.2 + .3 * math.cos(a), .1 + .35 * math.sin(2 * a)); cam.keyframe_insert("location", frame=fr)
-    RL.key_beats(n, f); render("ex_splash", n)
-def ex_splash_drop():
-    reset(); scene(); o, E = creature(); cam, tgt = cam_splash(); n = RL.frames(4)
-    def f(fr, b):
-        if b < 3: fl = (1 - math.exp(-b * 7)) * (1 + .2 * math.exp(-b * 2.5) * math.sin(b * 11)); sp = 1 - math.exp(-b * 2.2)
-        else: u = b - 3; e3 = u * u * (3 - 2 * u); fl = (1 - math.exp(-21)) * (1 - e3); sp = (1 - math.exp(-6.6)) * (1 - e3)
-        pose(E, fr, .3 * b, kick(b % 1) * (.5 if b > .5 else 1.5), fl, sp)
-        cam.location = (0, -10.2 + 1.6 * math.exp(-b * 1.5) - 1.6, .1); cam.keyframe_insert("location", frame=fr)
-    RL.key_beats(n, f); render("ex_splash_drop", n)
-
 # ---------------- bone coral with orbs ----------------
-def coral():
-    random.seed(11)
-    bpy.ops.mesh.primitive_uv_sphere_add(segments=64, ring_count=32, radius=1); b = active(); b.scale = (1.65, .6, .78); b.rotation_euler = (0, -.55, .15)
-    bpy.ops.object.transform_apply(scale=True, rotation=True)
-    for k, (x, z, r) in enumerate(((-1.0, .45, .36), (-.38, .22, .33), (.22, -.12, .36), (.82, -.45, .3), (-.68, -.2, .22), (.55, .26, .22), (-.08, .55, .2), (.05, -.5, .22), (1.25, -.1, .18), (-1.3, -.1, .16))):
-        bpy.ops.mesh.primitive_cylinder_add(vertices=48, radius=r, depth=4, location=(x, 0, z), rotation=(math.pi / 2 + random.uniform(-.35, .35), random.uniform(-.3, .3), 0)); c = active()
-        md = b.modifiers.new(f"h{k}", "BOOLEAN"); md.operation = "DIFFERENCE"; md.object = c; md.solver = "MANIFOLD" if "MANIFOLD" in [i.identifier for i in md.bl_rna.properties["solver"].enum_items] else "EXACT"
-        bpy.context.view_layer.objects.active = b; bpy.ops.object.modifier_apply(modifier=md.name); bpy.data.objects.remove(c)
-    for k in range(5):   # a few horn spurs
-        p = Vector((random.uniform(-1.3, 1.3), random.uniform(-.2, .2), random.uniform(-.5, .5)))
-        bpy.ops.mesh.primitive_cone_add(vertices=24, radius1=.16, radius2=.02, depth=.7, location=p * 1.05, rotation=(random.uniform(0, 3), random.uniform(0, 3), 0)); s = active()
-        md = b.modifiers.new(f"u{k}", "BOOLEAN"); md.operation = "UNION"; md.object = s; md.solver = "EXACT"
-        bpy.context.view_layer.objects.active = b; bpy.ops.object.modifier_apply(modifier=md.name); bpy.data.objects.remove(s)
-    rm = b.modifiers.new("rm", "REMESH"); rm.mode = "VOXEL"; rm.voxel_size = .03 if RL.PREVIEW else .014
-    tx = bpy.data.textures.new("crag", "VORONOI"); tx.noise_scale = .22
-    dp = b.modifiers.new("dp", "DISPLACE"); dp.texture = tx; dp.strength = .06; dp.mid_level = .6
-    tx2 = bpy.data.textures.new("crag2", "CLOUDS"); tx2.noise_scale = .5; dp2 = b.modifiers.new("dp2", "DISPLACE"); dp2.texture = tx2; dp2.strength = .1
-    bpy.context.view_layer.objects.active = b
-    bpy.ops.object.modifier_apply(modifier="rm"); sm = b.modifiers.new("sm", "SMOOTH"); sm.factor = .9; sm.iterations = 12
-    b.modifiers.move(len(b.modifiers) - 1, 0)
-    for nm in ("sm", "dp", "dp2"): bpy.ops.object.modifier_apply(modifier=nm)
+NODES = [(-1.55, 0, -.55), (-.75, .12, .15), (-.05, -.1, -.55), (.18, .06, .62), (.9, -.06, -.02), (1.55, .1, .72), (1.35, -.05, -.55), (-1.05, .02, .85), (-.45, -.05, -1.05)]
+EDGES = [(0, 1), (1, 2), (2, 0), (1, 3), (3, 4), (4, 2), (3, 7), (7, 1), (4, 5), (5, 6), (6, 4), (2, 8), (8, 0), (3, 5)]
+HOLES = [(0, 1, 2), (1, 3, 4, 2), (4, 5, 6), (1, 7, 3)]   # loops that stay open: the glass orbs sit in them
+def coral():   # Clint 12/17: deep see-through holes, branchier edges. A strut lattice of metaballs (joins like bone), crusted, then spurs.
+    random.seed(11); mb = bpy.data.metaballs.new("coralmb"); mb.resolution = .05 if RL.PREVIEW else .025; mb.render_resolution = mb.resolution; mb.threshold = .6
+    o = bpy.data.objects.new("coralmb", mb); bpy.context.collection.objects.link(o)
+    def cap(a, b, r):
+        a, b = Vector(a), Vector(b); e = mb.elements.new(type="CAPSULE"); d = b - a; e.co = (a + b) / 2; e.radius = r; e.size_x = d.length / 2 * .92
+        e.rotation = d.to_track_quat("X", "Z"); e.stiffness = 2.2
+    def ball(c, r): e = mb.elements.new(type="BALL"); e.co = c; e.radius = r; e.stiffness = 2.
+    for i, j in EDGES: cap(NODES[i], NODES[j], random.uniform(.15, .23))
+    for c in NODES: ball(c, random.uniform(.3, .4))
+    for k in (0, 5, 6, 7, 8, 5, 0):   # branchy spurs off the outer nodes: a fork of thinning twigs
+        p = Vector(NODES[k]); out = (p - Vector((0, 0, 0))).normalized(); q = p
+        for st in range(3):
+            dirn = (out + Vector((random.uniform(-.6, .6), random.uniform(-.3, .3), random.uniform(-.6, .6)))).normalized(); nq = q + dirn * random.uniform(.3, .45) * (1 - .2 * st)
+            cap(q, nq, .12 * (1 - .3 * st)); q = nq
+            if st == 1: cap(q, q + (out + Vector((random.uniform(-1, 1), 0, random.uniform(-1, 1)))).normalized() * .3, .06)
+    bpy.context.view_layer.objects.active = o; o.select_set(True); bpy.ops.object.convert(target="MESH"); b = active()
+    rm = b.modifiers.new("rm", "REMESH"); rm.mode = "VOXEL"; rm.voxel_size = .03 if RL.PREVIEW else .012
+    tx = bpy.data.textures.new("crag", "VORONOI"); tx.noise_scale = .12; tx.distance_metric = "DISTANCE_SQUARED"
+    dp = b.modifiers.new("dp", "DISPLACE"); dp.texture = tx; dp.strength = -.05; dp.mid_level = 0
+    tx2 = bpy.data.textures.new("crag2", "CLOUDS"); tx2.noise_scale = .35; dp2 = b.modifiers.new("dp2", "DISPLACE"); dp2.texture = tx2; dp2.strength = .07
+    for nm in ("rm", "dp", "dp2"): bpy.ops.object.modifier_apply(modifier=nm)
     b.name = "coral"; return fin(b, "ex_bone")
 def ex_coral():
     reset(); scene(sun=False); c = coral()
@@ -159,6 +115,10 @@ def ex_coral():
     for k, (rx, rz, R) in enumerate(((1.15, .3, 2.05), (-.95, -.5, 1.75))):
         bpy.ops.mesh.primitive_torus_add(major_radius=R, minor_radius=.008, major_segments=256, minor_segments=8, rotation=(rx, 0, rz)); r = active(); fin(r, "ex_ring"); rings.append(r)
         bpy.ops.mesh.primitive_uv_sphere_add(segments=64, ring_count=32, radius=.2 - .05 * k); s = active(); fin(s, "ex_orb"); orbs.append((s, r, R))
+    glass = []
+    for loop in HOLES:   # a glass orb sitting in each open loop of the lattice, parented so it turns with the bone
+        cen = sum((Vector(NODES[i]) for i in loop), Vector()) / len(loop)
+        bpy.ops.mesh.primitive_uv_sphere_add(segments=64, ring_count=32, radius=.2 + .04 * len(loop) / 4, location=cen + Vector((0, -.05, 0))); g = active(); fin(g, "ex_glass"); g.parent = c; glass.append(g)
     cam, tgt = camera((.4, -8.6, .9), (0, 0, 0), 50); cam.data.dof.aperture_fstop = 6.3; n = RL.frames(16)
     def f(fr, b):
         a = math.tau * (fr - 1) / n; k = kick(b % 1)
@@ -166,36 +126,89 @@ def ex_coral():
         for j, (s, r, R) in enumerate(orbs):
             th = a * (1 if j == 0 else -2) + j * 2.1; p = Vector((math.cos(th) * R, math.sin(th) * R, 0)); p.rotate(r.rotation_euler)
             s.location = p; s.keyframe_insert("location", frame=fr)
+        for j, g in enumerate(glass): sg = 1 + .06 * kick((b + j * .25) % 1); g.scale = (sg, sg, sg); g.keyframe_insert("scale", frame=fr)
         c.data.materials[0].node_tree.nodes["Principled BSDF"].inputs["Emission Strength"].default_value = 2.5 + 3.5 * k
         c.data.materials[0].node_tree.nodes["Principled BSDF"].inputs["Emission Strength"].keyframe_insert("default_value", frame=fr)
     RL.key_beats(n, f); render("ex_coral", n)
 
-# ---------------- glass trefoil ----------------
-def trefoil():   # three overlapping tori at 120 degrees, voxel-joined and smoothed: a liquid three-lobed ring with three holes
-    parts = []
-    for k in range(3):
-        th = math.tau * k / 3 + math.pi / 2; c = (math.cos(th) * .42, 0, math.sin(th) * .42)
-        bpy.ops.mesh.primitive_torus_add(major_radius=.5, minor_radius=.19, major_segments=96, minor_segments=32, location=c, rotation=(math.pi / 2, .25 * math.sin(k * 2.1), 0)); parts.append(active())
-    bpy.ops.mesh.primitive_uv_sphere_add(segments=48, ring_count=24, radius=.26); parts.append(active())
-    bpy.ops.object.select_all(action="DESELECT")
-    for o in parts: o.select_set(True)
-    o = parts[0]; bpy.context.view_layer.objects.active = o; bpy.ops.object.transform_apply(location=False, rotation=True, scale=True); bpy.ops.object.join()
-    rm = o.modifiers.new("rm", "REMESH"); rm.mode = "VOXEL"; rm.voxel_size = .025 if RL.PREVIEW else .01
-    bpy.ops.object.modifier_apply(modifier="rm"); sm = o.modifiers.new("sm", "SMOOTH"); sm.factor = 1.; sm.iterations = 40; bpy.ops.object.modifier_apply(modifier="sm")
-    o.name = "tref"; return fin(o, "ex_glass")
-def ex_trefoil():
-    reset(); scene(sun=False); o = trefoil()
-    bpy.ops.mesh.primitive_plane_add(size=1, location=(-.15, 2.4, 0)); bar = active(); bar.scale = (.8, 3.6, 1); bar.rotation_euler = (math.pi / 2, 0, 0)
-    fin(bar, emis_grad("ex_bar", (1., .42, .04, 1), (.4, .08, .9, 1), 2.2, "Y"), smooth=False)
-    for k, (x, z, r) in enumerate(((-1.75, -.95, .2), (1.65, .95, .13))):
-        bpy.ops.mesh.primitive_uv_sphere_add(segments=64, ring_count=32, radius=r, location=(x, -.3, z)); fin(active(), "ex_orb")
-    cam, tgt = camera((0, -8.2, .5), (0, 0, 0), 50); cam.data.dof.aperture_fstop = 8; n = RL.frames(8)
-    def f(fr, b):
-        u = (fr - 1) / n; a = math.tau * u; k = kick(b % 1)
-        o.rotation_euler = (.22 * math.sin(a), math.tau / 3 * u, .18 * math.cos(a)); o.keyframe_insert("rotation_euler", frame=fr)
-        s = 1 + .035 * k; o.scale = (s, s, s); o.keyframe_insert("scale", frame=fr)
-    RL.key_beats(n, f); render("ex_trefoil", n)
 
-SHOTS = dict(ex_splash=ex_splash, ex_splash_drop=ex_splash_drop, ex_coral=ex_coral, ex_trefoil=ex_trefoil)
+# ---------------- the lazy-susan wordmark medallion ----------------
+import json
+LOGOS = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "exit_logos.json")))
+def word(key, name, depth):   # his wordmark as a filled, extruded, bevelled curve (poly splines; even-odd fill opens the counters)
+    cu = bpy.data.curves.new(name, "CURVE"); cu.dimensions = "2D"; cu.fill_mode = "BOTH"; cu.extrude = depth; cu.bevel_depth = .035; cu.bevel_resolution = 4
+    for poly in LOGOS[key]:
+        sp = cu.splines.new("POLY"); sp.points.add(len(poly) - 1)
+        for i, (x, y) in enumerate(poly): sp.points[i].co = (x * 1.02, y * 1.02, 0, 1)
+        sp.use_cyclic_u = True
+    o = bpy.data.objects.new(name, cu); bpy.context.collection.objects.link(o); return o
+def ex_spin():
+    reset(); scene(sun=False)
+    bpy.data.materials["pLeft"].node_tree.nodes["Emission"].inputs["Strength"].default_value = 6.   # light boards out of shot: the chrome lives on them
+    for k, (loc, w, h, col, st) in enumerate((((-3.2, -2.2, 2.6), .5, 3.2, (1, .45, .1), 14.), ((3.4, -1.8, 1.8), .45, 3.4, (.75, .2, 1), 14.), ((0, -2.6, 4.), 5., .35, (1, 1, 1), 12.),
+                                               ((.6, -3.4, -1.6), 4., .3, (.2, .7, 1), 10.), ((-2.4, -3.2, -.4), .35, 1.4, (1, .2, .65), 12.), ((2.2, -3.4, 3.), 1.2, .25, (1, .9, .8), 12.), ((0, -14, .7), 9., 5., (1, .5, .35), 1.6))):
+        bpy.ops.mesh.primitive_plane_add(size=1, location=loc); bd = active(); bd.scale = (w, h, 1)
+        bd.rotation_euler = (-Vector(loc)).to_track_quat("Z", "Y").to_euler()   # each board faces the medallion; the camera never sees them
+        fin(bd, emis_grad(f"board{k}", (*col, 1), (*col, 1), st), smooth=False); bd.visible_camera = False
+    # the medallion: a rounded chrome plate, Sortof Yes raised on the front, Vague Unit on the back (built to read from its own side)
+    cu = bpy.data.curves.new("plate", "CURVE"); cu.dimensions = "2D"; cu.fill_mode = "BOTH"; cu.extrude = .085; cu.bevel_depth = .04; cu.bevel_resolution = 6
+    sp = cu.splines.new("POLY"); pts = []
+    for q in range(4):   # a pill: rounded rectangle 4.5 x 2.2, corner radius .55
+        cx, cy = (1.75 if q in (0, 3) else -1.75), (.62 if q < 2 else -.62)
+        for i in range(17): a = (q * 90 + i * 90 / 16) * math.pi / 180; pts.append((cx + .62 * math.cos(a), cy + .62 * math.sin(a)))
+    sp.points.add(len(pts) - 1)
+    for i, (x, y) in enumerate(pts): sp.points[i].co = (x, y, 0, 1)
+    sp.use_cyclic_u = True; pl = bpy.data.objects.new("plate", cu); bpy.context.collection.objects.link(pl); pl.rotation_euler = (math.pi / 2, 0, 0); fin(pl, "ex_plate")
+    front = word("soy", "soy", .1); front.rotation_euler = (math.pi / 2, 0, 0); front.location = (0, -.15, 0); fin(front, "ex_chrome")
+    back = word("vu", "vu", .1); back.rotation_euler = (math.pi / 2, 0, math.pi); back.location = (0, .15, 0); fin(back, "ex_chrome")
+    piv = bpy.data.objects.new("piv", None); bpy.context.collection.objects.link(piv)
+    for o in (pl, front, back): o.parent = piv
+    piv.location = (0, 0, .15)
+    # behind: the holo ripple pool (a drip falls into it) and a warped checker ribbon
+    bpy.ops.mesh.primitive_plane_add(size=1, location=(0, 2, -2.2)); pool = active(); pool.scale = (9, 9, 1); fin(pool, pool_mat(), smooth=False)
+    bpy.ops.mesh.primitive_cone_add(vertices=32, radius1=.012, radius2=.05, depth=.32, location=(0, 0, -1.43)); drip = active(); fin(drip, "ex_chrome")   # the medallion drips off its axis
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=48, ring_count=24, radius=.06, location=(0, 0, -1.6)); bead = active(); fin(bead, "ex_chrome")
+    bpy.ops.mesh.primitive_plane_add(size=1, location=(-3.3, 2.6, -.35)); rb = active(); rb.scale = (3.6, 1.3, 1); rb.rotation_euler = (math.pi / 2 - .15, .25, .2)
+    bpy.ops.object.transform_apply(scale=True); sd = rb.modifiers.new("sd", "SUBSURF"); sd.subdivision_type = "SIMPLE"; sd.levels = 5; sd.render_levels = 5
+    wv = rb.modifiers.new("wv", "SIMPLE_DEFORM"); wv.deform_method = "TWIST"; wv.angle = 1.2; wv.deform_axis = "X"; fin(rb, checker_mat(), smooth=True)
+    cam, tgt = camera((0, -14, .9) if not os.environ.get("EXDBG") else (0, -22, 6), (0, 0, -.05), 55); cam.data.dof.aperture_fstop = 4; n = RL.frames(32)
+    P = pool.data.materials[0].node_tree.nodes["phase"].outputs[0]
+    def f(fr, b):
+        u = (fr - 1) / n; a = math.tau * u; half = b / 16; k = int(half); x = half - k
+        e = x * x * x * (x * (x * 6 - 15) + 10)   # smootherstep: dwells facing camera, the edge passes fast mid-turn (on beat 8, a kick)
+        piv.rotation_euler = (0, 0, math.pi * (k + e) + .04 * math.sin(a)); piv.keyframe_insert("rotation_euler", frame=fr)
+        piv.location = (0, 0, .15 + .05 * math.sin(a * 2)); piv.keyframe_insert("location", frame=fr)
+        P.default_value = 8 * u; P.keyframe_insert("default_value", frame=fr)            # ripples run outward, 8 whole cycles per loop
+        db = (b % 4) / 4; bead.location = (0, 0, -1.55 - .55 * db * db); sb_ = .3 + .7 * min(1, db * 3); bead.scale = (sb_, sb_, sb_); bead.keyframe_insert("scale", frame=fr); bead.keyframe_insert("location", frame=fr)   # a bead falls down the drip every bar
+        rb.rotation_euler = (math.pi / 2 - .2 + .05 * math.sin(a), .3 + .06 * math.sin(a * 2), .25); rb.keyframe_insert("rotation_euler", frame=fr)
+    RL.key_beats(n, f)
+    for o in (piv, bead): 
+        for fc in (o.animation_data.action.fcurves if hasattr(o.animation_data.action, "fcurves") else []):
+            for kp in fc.keyframe_points: kp.interpolation = "LINEAR"
+    render("ex_spin", n)
+def pool_mat():   # glossy black water with holo rings running out from the drip; the phase value is keyed
+    m = bpy.data.materials.new("ex_pool"); m.use_nodes = True; N, L = nodes(m); b = bsdf(m); setp(b, Base=(.01, .01, .012, 1), Rough=.08, Coat=1)
+    tc = N.new("ShaderNodeTexCoord"); sp = N.new("ShaderNodeSeparateXYZ"); L.new(tc.outputs["Object"], sp.inputs[0])
+    mx = N.new("ShaderNodeMath"); mx.operation = "SUBTRACT"; mx.inputs[1].default_value = 0.; L.new(sp.outputs[0], mx.inputs[0])
+    my = N.new("ShaderNodeMath"); my.operation = "SUBTRACT"; my.inputs[1].default_value = -.222; L.new(sp.outputs[1], my.inputs[0])
+    cx = N.new("ShaderNodeCombineXYZ"); L.new(mx.outputs[0], cx.inputs[0]); L.new(my.outputs[0], cx.inputs[1]); ln = N.new("ShaderNodeVectorMath"); ln.operation = "LENGTH"; L.new(cx.outputs[0], ln.inputs[0])
+    ph = N.new("ShaderNodeValue"); ph.name = "phase"
+    sc = N.new("ShaderNodeMath"); sc.operation = "MULTIPLY"; sc.inputs[1].default_value = 34; L.new(ln.outputs["Value"], sc.inputs[0])
+    sub = N.new("ShaderNodeMath"); sub.operation = "SUBTRACT"; L.new(sc.outputs[0], sub.inputs[0]); L.new(ph.outputs[0], sub.inputs[1])
+    fr_ = N.new("ShaderNodeMath"); fr_.operation = "FRACT"; L.new(sub.outputs[0], fr_.inputs[0])
+    rg = N.new("ShaderNodeValToRGB"); E = rg.color_ramp.elements; E[0].position = .0; E[0].color = (0, 0, 0, 1); E[1].position = .12; E[1].color = (0, 0, 0, 1)
+    e2 = E.new(.05); e2.color = (1., .2, .75, 1); L.new(fr_.outputs[0], rg.inputs["Fac"])
+    hue = N.new("ShaderNodeValToRGB"); H = hue.color_ramp.elements; H[0].color = (1., .25, .8, 1); H[1].color = (.2, .45, 1., 1); h2 = H.new(.6); h2.color = (1., .5, .1, 1)
+    L.new(ln.outputs["Value"], hue.inputs["Fac"]); mul = N.new("ShaderNodeMix"); mul.data_type = "RGBA"; mul.blend_type = "MULTIPLY"; mul.inputs["Factor"].default_value = 1
+    L.new(rg.outputs["Color"], mul.inputs[6]); L.new(hue.outputs["Color"], mul.inputs[7]); L.new(mul.outputs[2], b.inputs["Emission Color"]); b.inputs["Emission Strength"].default_value = 3.
+    return m
+def checker_mat():   # warped pink/orange checker on black, emissive like his ref
+    m = bpy.data.materials.new("ex_chk"); m.use_nodes = True; N, L = nodes(m); b = bsdf(m); setp(b, Base=(0, 0, 0, 1), Rough=.3)
+    tc = N.new("ShaderNodeTexCoord"); ck = N.new("ShaderNodeTexChecker"); ck.inputs["Scale"].default_value = 9; ck.inputs["Color2"].default_value = (0, 0, 0, 1)
+    gr = N.new("ShaderNodeValToRGB"); G = gr.color_ramp.elements; G[0].color = (1., .15, .7, 1); G[1].color = (1., .4, .05, 1)
+    sp = N.new("ShaderNodeSeparateXYZ"); L.new(tc.outputs["UV"], sp.inputs[0]); L.new(sp.outputs[0], gr.inputs["Fac"]); L.new(gr.outputs["Color"], ck.inputs["Color1"])
+    L.new(tc.outputs["UV"], ck.inputs["Vector"]); L.new(ck.outputs["Color"], b.inputs["Emission Color"]); b.inputs["Emission Strength"].default_value = 2.2; return m
+
+SHOTS = dict(ex_coral=ex_coral, ex_spin=ex_spin)
 if __name__ == "__main__":
     for s in (args or list(SHOTS)): SHOTS[s]()
