@@ -291,7 +291,7 @@ def checker_mat():   # warped pink/orange checker on black, emissive like his re
 # a slower dive, and to come out the far side "like a portal": out of another crystal's hole, camera facing out, panning as it rises.
 # Real bismuth: hopper crystals = square rims stepping down into a hollow centre, slightly spiralled, oxide thin film in bands
 # (gold, magenta, violet, blue, teal) on mirror metal. Floor = molten bismuth, a liquid silver mirror to the horizon.
-BIS_PORTAL = 24   # the beat the camera hits the molten pool at the bottom of the stairwell (the board starts the film 24 beats before the drop)
+BIS_PORTAL, BIS_LEN = 36, 64   # the camera hits the molten pool at the bottom of the stairwell on beat 36 (the board starts the film 36 beats before a drop); 64 beats long
 def bis_mat():   # mirror metal with an oxide film whose thickness bands with height + drift noise, offset per crystal
     m = bpy.data.materials.new("ex_bis"); m.use_nodes = True; N, L = nodes(m); b = bsdf(m); setp(b, Base=(.86, .84, .86, 1), Metal=1, Rough=.07)
     def op(o, a, b_):
@@ -316,9 +316,9 @@ def bis_mat():   # mirror metal with an oxide film whose thickness bands with he
     L.new(tc.outputs["Object"], gl.inputs["Vector"]); bp = N.new("ShaderNodeBump"); bp.inputs["Strength"].default_value = .06; bp.inputs["Distance"].default_value = .01; L.new(gl.outputs["Fac"], bp.inputs["Height"]); L.new(bp.outputs["Normal"], b.inputs["Normal"])
     return m
 def molten_mat(drift):   # liquid bismuth: silver mirror, slow heat shimmer, a faint warm glow in the troughs
-    m = bpy.data.materials.new("ex_molten"); m.use_nodes = True; N, L = nodes(m); b = bsdf(m); setp(b, Base=(0, 0, 0, 1), Metal=0, Rough=.03, Coat=0); b.inputs["Specular IOR Level"].default_value = .22   # black glass-smooth melt: reflection only, no diffuse (diffuse caught the sky boxes as a grey sheet)
+    m = bpy.data.materials.new("ex_molten"); m.use_nodes = True; N, L = nodes(m); b = bsdf(m); setp(b, Base=(0, 0, 0, 1), Metal=0, Rough=.03, Coat=0); b.inputs["Specular IOR Level"].default_value = .12   # black glass-smooth melt: reflection only, no diffuse (diffuse caught the sky boxes as a grey sheet)
     tc = N.new("ShaderNodeTexCoord"); tc.object = drift; nz = N.new("ShaderNodeTexNoise"); nz.inputs["Scale"].default_value = .7; nz.inputs["Detail"].default_value = 4
-    L.new(tc.outputs["Object"], nz.inputs["Vector"]); bp = N.new("ShaderNodeBump"); bp.inputs["Strength"].default_value = .3; bp.inputs["Distance"].default_value = .05
+    L.new(tc.outputs["Object"], nz.inputs["Vector"]); bp = N.new("ShaderNodeBump"); bp.inputs["Strength"].default_value = .12; bp.inputs["Distance"].default_value = .05
     L.new(nz.outputs["Fac"], bp.inputs["Height"]); L.new(bp.outputs["Normal"], b.inputs["Normal"]); return m
 def bis_world():   # the room: camera rays see near-black violet; everything else sees black with white softboxes (no geometry, so the mirror pool shows no posts)
     w = bpy.context.scene.world; N = w.node_tree.nodes; L = w.node_tree.links; bg = N["Background"]
@@ -331,8 +331,8 @@ def bis_world():   # the room: camera rays see near-black violet; everything els
     tc = N.new("ShaderNodeTexCoord"); sp = N.new("ShaderNodeSeparateXYZ"); L.new(tc.outputs["Generated"], sp.inputs[0])
     az = op("ARCTAN2", sp.outputs[1], sp.outputs[0]); el = sp.outputs[2]
     acc = None
-    BOX = ((0., .62, .55, .12, (1, 1, 1), 9.), (2.1, .55, .35, .2, (1, 1, 1), 7.), (-2.1, .58, .3, .16, (1, .96, .9), 7.), (3.14, .4, .6, .06, (1, 1, 1), 2.5),
-           (1.0, .2, .7, .05, (1, .85, .7), .5), (-1.1, .3, .25, .15, (.85, .9, 1), .7), (0., .97, 3.2, .04, (1, 1, 1), 2.5))
+    BOX = ((0., .62, .55, .06, (1, 1, 1), 11.), (0., .48, .4, .03, (1, 1, 1), 8.), (2.1, .55, .35, .07, (1, 1, 1), 10.), (-2.1, .58, .3, .05, (1, .96, .9), 10.),
+           (3.14, .42, .6, .04, (1, 1, 1), 5.), (1.0, .7, .9, .04, (1, .9, .8), 8.), (-1.1, .78, .5, .05, (.85, .9, 1), 8.), (2.6, .82, .3, .06, (1, 1, 1), 7.))   # thin strip softboxes: sparkle bands on the crystals, thin streaks in the melt
     for k, (ac, ec, aw, ew, col, st) in enumerate(BOX):
         da = op("ABSOLUTE", op("SUBTRACT", op("WRAP", op("SUBTRACT", az, ac), -math.pi), 0.)) if False else op("ABSOLUTE", op("SINE", op("MULTIPLY", op("SUBTRACT", az, ac), .5)))
         ma = op("SUBTRACT", 1., op("SMOOTH_MIN", op("DIVIDE", da, math.sin(aw * .5) + 1e-3), 1.)) if False else op("LESS_THAN", da, math.sin(aw * .5))
@@ -385,7 +385,7 @@ def tower(name, W0, lv, h, shrink, w0, wshrink, twist):   # the exit crystal: st
     piv = bpy.data.objects.new(name, None); bpy.context.collection.objects.link(piv)
     for o in rims: o.parent = piv
     return piv, rims
-def ex_bismuth():   # 36-beat one-shot: orbit in, a slow dive down the hero's stairwell into the molten pool (portal on beat 24), out of another crystal's hole, rising and panning
+def ex_bismuth():   # 64-beat one-shot (Clint 12/17: slower approach, more time in the room): orbit in, a slow dive down the hero's stairwell into the molten pool (portal on beat 24), out of another crystal's hole, rising and panning
     reset(); RL.studio(accent=OR[:3])
     for o in list(bpy.data.objects): bpy.data.objects.remove(o, do_unlink=True)   # no studio lights or panels: the world is the light
     bis_world(); bis_mat()
@@ -433,7 +433,7 @@ def ex_bismuth():   # 36-beat one-shot: orbit in, a slow dive down the hero's st
         dsk.data.materials.append(dm)
         lt = bpy.data.lights.new("plight", "POINT"); lt.color = (.75, .45, 1.); lt.shadow_soft_size = .15; lo = bpy.data.objects.new("plight", lt); bpy.context.collection.objects.link(lo); lo.location = (cx_, cy_, .15)
         PG.append((e2.inputs["Strength"], lt))
-    n = RL.frames(36); EX = exitc.location
+    n = RL.frames(BIS_LEN); EX = exitc.location
     def sm(x): x = min(1, max(0, x)); return x * x * (3 - 2 * x)
     def f(fr, b):
         ph = b % 1; kk = kick(ph)
@@ -443,25 +443,28 @@ def ex_bismuth():   # 36-beat one-shot: orbit in, a slow dive down the hero's st
             for j, r in enumerate(R[:8]): q = ph - j * .05 - o * .3; r.location = (0, 0, .03 * math.exp(-max(q, 0) * 6) * (q >= 0)); r.keyframe_insert("location", frame=fr)
             if near:   # Clint 12/17: the room builds itself around us once we come out, a rim per kick, each springing up out of the melt
                 for j, r in enumerate(R):
-                    t0 = BIS_PORTAL + 3 + near * .7 + j * .5; tq = b - t0
+                    t0 = BIS_PORTAL + 6 + near * .5 + j * .4; tq = b - t0
                     g_ = 0. if tq < 0 else 1 - math.exp(-tq * 4.5) * math.cos(tq * 9.)
                     r.scale = (1, 1, max(.001, g_)); r.keyframe_insert("scale", frame=fr)
         drift.location = (b * .05, b * .03, b * .02); drift.keyframe_insert("location", frame=fr)
-        if b < 10:   # slow orbit in, closing on the hero
-            u = sm(b / 10); a = -1.2 + 1.2 * u; rr = 6.2 - 2.4 * u; cam.location = (rr * math.sin(a), -rr * math.cos(a), 2.6 + .5 * u); tgt.location = (0, 0, .3 - .2 * u)
+        D0 = BIS_PORTAL - 14   # the dive keeps Clint's speed: 14 beats from the lip to the pool
+        if b < D0:   # a long, slow half-orbit in on the hero, descending and closing on the lip
+            u = sm(b / D0); a = -2.6 + 2.6 * u; rr = 7.4 - 3.6 * u; cam.location = (rr * math.sin(a), -rr * math.cos(a), 3.4 - .3 * u); tgt.location = (0, 0, .5 - .4 * u)
         elif b < BIS_PORTAL:   # over the lip and straight down the stairwell, slowly turning with the spiral, easing into the pool
-            u = (b - 10) / (BIS_PORTAL - 10); up = sm(min(1, u * 3)); dn = u ** 1.6
+            u = (b - D0) / 14; up = sm(min(1, u * 3)); dn = u ** 1.6
             x0, y0 = 0, -3.8; cx = x0 * (1 - up); cy = y0 * (1 - up); cz = 3.1 + .3 * up - 3.42 * dn
             cam.location = (cx, cy, cz); rot = u * 2.2; tgt.location = (cx + .25 * math.sin(rot) * (1 - up * .9), cy + .25 * math.cos(rot) * (1 - up * .9) + (1 - up) * 3.8, cz - .6 - 2.4 * up)
-        else:   # out of the other crystal's hole: inside a stepped tower, the steps converge overhead and turn; we rise up through it,
-                # come out of the top opening facing out, the look sinking to the room and panning round it
-            u = (b - BIS_PORTAL) / (36 - BIS_PORTAL); rise = sm(u / .85); th = .6 + 2.4 * u; out = sm((u - .38) / .4)
-            z = .08 + 3.6 * rise; el = math.radians(88 - 114 * out); off = 2.6 * sm((z - 2.95) / .65)
+        else:   # out of the other crystal's hole: inside a stepped tower the steps converge overhead and turn; rising, we turn to face out while still
+                # inside (no dark sky moment), clear the top and drift out over the room as it builds itself, panning slowly
+            tb = b - BIS_PORTAL; th = .6 + 2.6 * tb / (BIS_LEN - BIS_PORTAL)
+            z = .08 + 2.0 * sm(tb / 8) + 1.5 * sm((tb - 8) / 4) - .8 * sm((tb - 12) / 16); tilt = sm((tb - 7.6) / 3.)
+            off = 3.4 * sm((tb - 7.8) / 5.5) + 1.2 * sm((tb - 13) / 15)
             cam.location = (EX.x - off * math.cos(th), EX.y - off * math.sin(th), z)
-            look = (math.cos(th) * math.cos(el) * 4, math.sin(th) * math.cos(el) * 4, math.sin(el) * 4)
-            tgt.location = (cam.location.x + look[0], cam.location.y + look[1], cam.location.z + look[2])
+            el = math.radians(88); up_t = Vector((cam.location.x + .35 * math.cos(th + 1.), cam.location.y + .35 * math.sin(th + 1.), cam.location.z + 4))
+            tower_t = Vector((EX.x, EX.y, 1.1 - .5 * sm((tb - 12) / 16)))   # once out, we look back at the tower as the room builds around it
+            tgt.location = up_t.lerp(tower_t, tilt)
         cam.keyframe_insert("location", frame=fr); tgt.keyframe_insert("location", frame=fr)
-        gh = sm((b - 12) / (BIS_PORTAL - 12)) if b < BIS_PORTAL else 0.; gx_ = math.exp(-(b - BIS_PORTAL) * .35) if b >= BIS_PORTAL else 0.
+        gh = sm((b - BIS_PORTAL + 12) / 12) if b < BIS_PORTAL else 0.; gx_ = math.exp(-(b - BIS_PORTAL) * .25) if b >= BIS_PORTAL else 0.
         for (sock, lt), g_ in zip(PG, (gh, gx_)):
             sock.default_value = 7. * g_ * (1 + .3 * kk); sock.keyframe_insert("default_value", frame=fr); lt.energy = 150. * g_ * (1 + .3 * kk); lt.keyframe_insert("energy", frame=fr)
         fl = math.exp(-((b - BIS_PORTAL) / .55) ** 2); FL.default_value = min(1, fl * 1.4); FL.keyframe_insert("default_value", frame=fr)
