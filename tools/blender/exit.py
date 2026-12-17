@@ -155,7 +155,7 @@ def ex_spin():   # round 4 (Clint 12/17: "looks like a PS1 game"; no plate, lett
     bpy.data.objects["floor"].hide_render = True
     for k, (loc, wd, h, col, st) in enumerate((((-3.4, -2.6, 2.8), .7, 3.6, (1, .5, .15), 22.), ((3.6, -2.2, 2.0), .6, 3.8, (.7, .25, 1), 22.), ((0, -3.2, 4.4), 6., .5, (1, 1, 1), 20.),
                                                ((.6, -4.4, 1.0), 5., .3, (.25, .8, 1), 14.), ((-2.6, -3.6, .9), .45, 1.8, (1, .25, .7), 16.), ((-5.2, .3, 1.2), .5, 3., (1, .55, .2), 16.), ((5.2, .6, 1.2), .5, 3., (.6, .3, 1), 16.), ((2.4, -4., 3.2), 1.6, .3, (1, .92, .85), 18.),
-                                               ((-1.2, -5., 1.4), .25, 2.6, (1, 1, 1), 16.), ((1.8, -5., .6), .2, 2.2, (1, 1, 1), 14.), ((0, -16, .9), 10., 4., (1, .6, .45), 2.2))):
+                                               ((-1.2, -5., 1.4), .25, 2.6, (1, 1, 1), 16.), ((1.8, -5., .6), .2, 2.2, (1, 1, 1), 14.), ((-7.5, 1.6, 1.6), .6, 3.6, (1, .85, .7), 26.), ((7.5, 1.4, 1.6), .6, 3.6, (.75, .85, 1), 26.), ((3.8, -.6, 2.6), 2.5, .25, (.4, .9, 1), 14.), ((0, 3.6, 3.2), 4., .3, (1, .7, .4), 12.), ((0, -16, .9), 10., 4., (1, .6, .45), 2.2))):
         bpy.ops.mesh.primitive_plane_add(size=1, location=loc); bd = active(); bd.scale = (wd, h, 1)
         bd.rotation_euler = (-Vector(loc)).to_track_quat("Z", "Y").to_euler()   # each board faces the word; the camera never sees them
         fin(bd, emis_grad(f"board{k}", (*col, 1), (*col, 1), st), smooth=False); bd.visible_camera = False
@@ -178,9 +178,10 @@ def ex_spin():   # round 4 (Clint 12/17: "looks like a PS1 game"; no plate, lett
     bpy.ops.mesh.primitive_circle_add(vertices=160, radius=9., fill_type="NGON", location=(0, 81, PZ - .3), rotation=(math.pi / 2, 0, 0)); halo = active()
     fin(halo, halo_mat(), smooth=False); halo.visible_glossy = True
     # the ribbon: a long strip arcing behind the word that twists, waves and scrolls its checker
-    bpy.ops.mesh.primitive_plane_add(size=1, location=(-1.2, 4.5, 2.2)); rb = active(); rb.scale = (10, 1., 1); rb.rotation_euler = (math.pi / 2 - .35, -.16, .1)
+    bpy.ops.mesh.primitive_plane_add(size=1, location=(0, 5.5, 1.6)); rb = active(); rb.scale = (22, 1.2, 1); rb.rotation_euler = (math.pi / 2 - .35, -.1, 0)
     bpy.ops.object.transform_apply(scale=True); sd = rb.modifiers.new("sd", "SUBSURF"); sd.subdivision_type = "SIMPLE"; sd.levels = 6; sd.render_levels = 6
     tw = rb.modifiers.new("tw", "SIMPLE_DEFORM"); tw.deform_method = "TWIST"; tw.deform_axis = "X"
+    ac = rb.modifiers.new("ac", "SIMPLE_DEFORM"); ac.deform_method = "BEND"; ac.deform_axis = "Y"; ac.angle = 1.1   # arches over the word
     wt = bpy.data.textures.new("rw", "CLOUDS"); wt.noise_scale = 1.6; ds = rb.modifiers.new("ds", "DISPLACE"); ds.texture = wt; ds.strength = .35; ds.texture_coords = "OBJECT"
     dso = bpy.data.objects.new("rwo", None); bpy.context.collection.objects.link(dso); ds.texture_coords_object = dso
     fin(rb, checker_mat(), smooth=True); CK = rb.data.materials[0].node_tree.nodes["scroll"].outputs[0]
@@ -210,8 +211,9 @@ def ex_spin():   # round 4 (Clint 12/17: "looks like a PS1 game"; no plate, lett
         if bb < 3: db = bb / 3; bead.location = (.35, 0, -.52 - .06 * db); s_ = .2 + .8 * db
         else: q = bb - 3; bead.location = (.35, 0, -.58 - (-.54 - PZ) * q * q); s_ = 1.
         bead.scale = (s_ * .9, s_ * .9, s_ * (1.1 + .4 * (bb >= 3))); bead.keyframe_insert("location", frame=fr); bead.keyframe_insert("scale", frame=fr)
-        age = b % 4; PH.default_value = age; PH.keyframe_insert("default_value", frame=fr); FD.default_value = math.exp(-age * .55); FD.keyframe_insert("default_value", frame=fr)
-        tw.angle = .9 + .7 * math.sin(a); tw.keyframe_insert("angle", frame=fr)
+        age = b % 4; PH.default_value = age; PH.keyframe_insert("default_value", frame=fr); FD.default_value = math.exp(-age * .3); FD.keyframe_insert("default_value", frame=fr)
+        tw.angle = 1.4 + 1.0 * math.sin(a); tw.keyframe_insert("angle", frame=fr)
+        ac.angle = 1.1 + .25 * math.sin(a * 2 + 1.); ac.keyframe_insert("angle", frame=fr)
         dso.location = (1.2 * math.cos(a), 1.2 * math.sin(a), 0); dso.keyframe_insert("location", frame=fr)
         CK.default_value = u * 2; CK.keyframe_insert("default_value", frame=fr)   # the checker scrolls two whole tiles per loop (seamless)
     RL.key_beats(n, f)
@@ -232,14 +234,14 @@ def pool_mat(imp):   # infinite black water: mirror-glossy, rings run out from w
             if isinstance(v, (int, float)): n_.inputs[i].default_value = v
             else: L.new(v, n_.inputs[i])
         return n_.outputs[0]
-    front = op("MULTIPLY", ph.outputs[0], .9)                        # ring front radius grows .9 units per beat
+    front = op("MULTIPLY", ph.outputs[0], 2.4)                        # ring front radius grows .9 units per beat
     x = op("SUBTRACT", front, ln.outputs["Value"])                    # distance behind the front
     inside = op("GREATER_THAN", x, 0.)
-    wave = op("SINE", op("MULTIPLY", x, 22.), 0.)
-    env_ = op("MULTIPLY", op("MULTIPLY", inside, fd.outputs[0]), op("POWER", op("MAXIMUM", op("SUBTRACT", 1., op("MULTIPLY", x, .9)), 0.), 2.))
+    wave = op("SINE", op("MULTIPLY", x, 9.), 0.)
+    env_ = op("MULTIPLY", op("MULTIPLY", inside, fd.outputs[0]), op("POWER", op("MAXIMUM", op("SUBTRACT", 1., op("MULTIPLY", x, .28)), 0.), 2.))
     h = op("MULTIPLY", wave, env_)
     nz = N.new("ShaderNodeTexNoise"); nz.inputs["Scale"].default_value = .8; nz.inputs["Detail"].default_value = 3; L.new(tc.outputs["Object"], nz.inputs["Vector"])
-    hh = op("ADD", h, op("MULTIPLY", nz.outputs["Fac"], .25))
+    hh = op("ADD", h, op("MULTIPLY", nz.outputs["Fac"], .6))
     bp = N.new("ShaderNodeBump"); bp.inputs["Strength"].default_value = .6; bp.inputs["Distance"].default_value = .05; L.new(hh, bp.inputs["Height"]); L.new(bp.outputs["Normal"], b.inputs["Normal"])
     if "Coat Normal" in b.inputs: L.new(bp.outputs["Normal"], b.inputs["Coat Normal"])
     hue = N.new("ShaderNodeValToRGB"); H = hue.color_ramp.elements; H[0].color = (1., .3, .85, 1); H[1].color = (.25, .5, 1., 1); h2 = H.new(.5); h2.color = (1., .5, .12, 1)
@@ -281,7 +283,7 @@ def checker_mat():   # warped pink/orange checker on black, emissive like his re
     gr = N.new("ShaderNodeValToRGB"); G = gr.color_ramp.elements; G[0].color = (1., .15, .7, 1); G[1].color = (1., .4, .05, 1)
     sp = N.new("ShaderNodeSeparateXYZ"); L.new(tc.outputs["UV"], sp.inputs[0]); L.new(sp.outputs[0], gr.inputs["Fac"]); L.new(gr.outputs["Color"], ck.inputs["Color1"])
     sv = N.new("ShaderNodeValue"); sv.name = "scroll"; mp = N.new("ShaderNodeMapping"); L.new(tc.outputs["UV"], mp.inputs["Vector"])
-    cxyz = N.new("ShaderNodeCombineXYZ"); dv = N.new("ShaderNodeMath"); dv.operation = "DIVIDE"; dv.inputs[1].default_value = 4.; L.new(sv.outputs[0], dv.inputs[0]); L.new(dv.outputs[0], cxyz.inputs[0]); L.new(cxyz.outputs[0], mp.inputs["Location"]); mp.inputs["Scale"].default_value = (10., 1., 1.)
+    cxyz = N.new("ShaderNodeCombineXYZ"); dv = N.new("ShaderNodeMath"); dv.operation = "DIVIDE"; dv.inputs[1].default_value = 4.; L.new(sv.outputs[0], dv.inputs[0]); L.new(dv.outputs[0], cxyz.inputs[0]); L.new(cxyz.outputs[0], mp.inputs["Location"]); mp.inputs["Scale"].default_value = (18., 1., 1.)
     L.new(mp.outputs["Vector"], ck.inputs["Vector"]); L.new(ck.outputs["Color"], b.inputs["Emission Color"]); b.inputs["Emission Strength"].default_value = 3.; return m
 
 SHOTS = dict(ex_coral=ex_coral, ex_spin=ex_spin)
