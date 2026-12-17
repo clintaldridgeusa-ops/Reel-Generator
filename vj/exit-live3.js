@@ -26,11 +26,17 @@ void main(){ vec2 p=UV(); vec2 fc=gl_FragCoord.xy;
   col=mix(col,vec3(1.,.9,.25)*(.85+.3*gr),mY*(1.-m)*.9);
   /* the pink, dithered, with the churn inside: darker magenta grain where the warped noise runs high */
   vec2 q=vec2(abs(p.x),p.y);
-  vec2 w=q*3.+vec2(fbm2(q*2.3+uChurn*.6,3),fbm2(q*2.3-uChurn*.5+7.,3))*1.6;
+  vec2 dv=q-uHole.xy; float va=(2.2*sin(uChurn*.45)+1.2)*exp(-dot(dv,dv)*5.)+uChurn*.2*exp(-length(dv)*2.5); dv=rot(va)*dv;   /* a slow vortex at the body's heart */
+  vec2 w=dv*3.+vec2(fbm2(dv*2.3+uChurn*.6,3),fbm2(dv*2.3-uChurn*.5+7.,3))*1.6;
   float tone=fbm2(w+uChurn*.35,4);
   float dk=step(gr,smoothstep(.45,.75,tone)*.85);
   vec3 pink=vec3(1.,.42,.82), mag=vec3(.72,.08,.5), deep=vec3(.38,.03,.35);
   vec3 fill=mix(pink,mag,dk)*(.9+.2*gr);
+  /* marbled ink: contour bands of the churned field, dark plum bands and thin cream hairlines that swirl */
+  float bnd=fract(tone*7.+uChurn*.25);
+  fill=mix(fill,deep*(.9+.25*gr),step(gr*.5+.25,smoothstep(.55,.75,bnd)*smoothstep(.98,.85,bnd)));
+  fill=mix(fill,vec3(1.,.86,.94),smoothstep(.06,.0,abs(bnd-.5))*.8);
+  fill=mix(fill,vec3(1.,.88,.3)*(.9+.2*gr),step(.82,tone)*step(gr,.6));     /* yellow plate peeks through the hottest swirls */
   /* swimmers: smaller blobs inside, a darker plate with a light rim */
   float fi=fin(q); float sw=smoothstep(.95,1.05,fi), rim=smoothstep(.75,.95,fi)*(1.-sw);
   fill=mix(fill,mix(deep,mag,step(gr,.35)),sw); fill=mix(fill,vec3(1.,.75,.93),rim*.7);
