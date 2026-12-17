@@ -261,7 +261,7 @@ export function GotThatR2(gx) {
     sc.rf = sc.rf.map(x => x * Math.pow(.02, d)); sc.spin += d * (.22 + .35 * hy);
     // --- camera: orbit, pitch breathes, push on the kick
     const yaw = sc.spin, pit = .98 + Math.sin(now * .4) * .06, cyw = Math.cos(yaw), syw = Math.sin(yaw), cp = Math.cos(pit), sp = Math.sin(pit);
-    const D = 3.5 - P * .1, f = H * 1.05, cx = W / 2, cy = H * .5;
+    const D = 2.85 - P * .08, f = H * 1.0, cx = W / 2, cy = H * .5;
     const pr = (x, y, z) => { const X = x * cyw - z * syw, Z = x * syw + z * cyw, Y2 = y * cp - Z * sp, Z2 = y * sp + Z * cp, w = f / (D - Z2); return [cx + X * w, cy - Y2 * w, w, Z2]; };
     const poly = (pts, fill, stroke, lw) => { g.beginPath(); pts.forEach((q, i) => i ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1])); g.closePath(); if (fill) { g.fillStyle = fill; g.fill(); } if (stroke) { g.lineWidth = lw; g.strokeStyle = stroke; g.stroke(); } };
     const ring = (r, y, n = 72, ox = 0, oz = 0) => Array.from({ length: n }, (_, i) => pr(ox + Math.cos(i / n * 6.2832) * r, y, oz + Math.sin(i / n * 6.2832) * r));
