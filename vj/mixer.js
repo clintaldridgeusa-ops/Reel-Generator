@@ -86,7 +86,7 @@ vec3 trans(vec2 uv){
     vec3 rod=mix(b,b*.7+tint*.55,.65*g);
     rod+=vec3(1.,.9,.8)*(smoothstep(.43,.5,abs(fx))*.55+smoothstep(.014,0.,abs(uv.y-top))*1.2)*g;    // edges + the cap catch the light
     return rod; }
-  if(uKind==25){ float x1=.97, wv=.46/asp, s1=sat(E/.45), f2=sat((E-.42)/.58);                        // stencil: his wordmark runs up the right edge, its letters open onto the new clip, then it floods
+  if(uKind==25){ float x1=.97, wv=.46/asp, s1=sat(E/.3), f2=sat((E-.62)/.38);                        // stencil: his wordmark runs up the right edge, its letters open onto the new clip, then it floods
     vec2 lu=vec2((uv.y-.04)/.92,(x1-uv.x)/wv); float L=0.; if(lu.x>0.&&lu.x<1.&&lu.y>0.&&lu.y<1.){ vec2 l=texture(tM,lu).rg; L=fract(uSeed)<.5?l.r:l.g; }
     float let=smoothstep(.48,.52,L)*step(lu.x,s1), key=smoothstep(.4,.43,L)*(1.-smoothstep(.47,.5,L))*step(lu.x,s1);
     float edge=mix(1.05,-.15,f2*f2)+(fbm2(vec2(uv.y*6.,uSeed),3)-.5)*.12*sin(f2*PI);
@@ -214,7 +214,7 @@ export function createMixer(E, set, opt = {}) {
   function go(t, S, hot, kind, dur) {
     const X = SECT[vj.sect]; if (vj.nxt) { vj.cur = vj.nxt; vj.cv = vj.nv; vj.nxt = null; }
     const n = vj.forceNext && vj.forceNext !== vj.cur ? vj.forceNext : choose(hot, S); vj.forceNext = null; vj.nxt = n; vj.plays = vj.plays || {}; vj.plays[n] = (vj.plays[n] || 0) + 1; vj.nv = 1 + (rnd() * 1e6 | 0); vj.t0 = t; vj.kind = kind || window.VJ_TRANS || bagPick(vj.sect); vj.seed = rnd() * 100; if (!engOk(vj.kind)) vj.kind = "flow";
-    const XD = (set.durs && set.durs[vj.sect]) || X.dur; vj.dur = window.VJ_DUR || dur || XD[0] + rnd() * (XD[1] - XD[0]);   /* set.durs: per-board [lo, hi] seconds per section (A3: long liquid mixes) */ vj.recent.push(n); if (vj.recent.length > Math.min(set.recentN || 4, names.length - 2)) vj.recent.shift();
+    const XD = (set.durs && set.durs[vj.sect]) || X.dur; vj.dur = window.VJ_DUR || dur || XD[0] + rnd() * (XD[1] - XD[0]); if (set.transMin && set.transMin[vj.kind]) vj.dur = Math.max(vj.dur, set.transMin[vj.kind]);   /* set.transMin: per-kind minimum seconds (eXit stencil holds the name) */   /* set.durs: per-board [lo, hi] seconds per section (A3: long liquid mixes) */ vj.recent.push(n); if (vj.recent.length > Math.min(set.recentN || 4, names.length - 2)) vj.recent.shift();
     fxRoll(X, n); vj.acc = pick(acc);
     vj.over = null; vj.overLock = false; if (rnd() < X.over && !busy.includes(n)) { const op = names.filter(k => k !== n && k !== vj.cur && !busy.includes(k) && !(set.noOverlay || []).includes(k) && S.beat >= (minBeat[k] || 0) && (!gpu.clips[k] || gpu.ok(k))), o = op.length ? pick(op) : null; if (o) { vj.over = o; vj.ov = 1 + (rnd() * 1e6 | 0); vj.om = BLENDS.indexOf(pick(set.blends || BLENDS)); vj.overTo = S.beat + 8 + (rnd() * 3 | 0) * 8; } }
   }
