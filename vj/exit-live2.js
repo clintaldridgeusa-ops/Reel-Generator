@@ -107,45 +107,48 @@ const RINGS2 = RINGS + RINGS_MAIN;
 /* exFlourish: Clint's 70s flourish (refs/flourish_target.png), drawn live so it can roam and its arms can reach and curl.
    Mirrored left/right (the drop flips it to four-way). Each element is a quadratic curve: lobes are fat gradient strokes that swell
    into a bulb, tendrils are cream lines that end in a dot; everything keeps a black keyline gap like the print. */
-const NL = 6, NT = 7;
-const FLOWER = `uniform vec4 uLa[${NL}], uLb[${NL}], uTa[${NT}], uTb[${NT}]; uniform vec3 uC; uniform float uRot, uQuad, uK, uFl, uHue, uT;
+const NL = 6, NT = 10;
+const FLOWER = `uniform vec4 uLa[${NL}], uLb[${NL}], uTa[${NT}], uTb[${NT}]; uniform float uLg[${NL}], uTg[${NT}]; uniform vec3 uC; uniform float uRot, uQuad, uK, uFl, uHue, uT, uAll;
 uniform vec3 uCA[${NL}], uCB[${NL}], uCC[${NL}];
 vec2 bez(vec2 a, vec2 b, vec2 c, float t){ return mix(mix(a,b,t),mix(b,c,t),t); }
-vec2 sdB(vec2 p, vec2 a, vec2 b, vec2 c){   /* distance to a quadratic curve and its parameter, by a 14-segment polyline */
+vec2 sdB(vec2 p, vec2 a, vec2 b, vec2 c, float g){   /* distance to the grown part [0,g] of a quadratic curve, and the parameter, by a 16-segment polyline */
   float bd=1e9, bt=0.; vec2 q0=a;
-  for(int i=1;i<=14;i++){ float t1=float(i)/14.; vec2 q1=bez(a,b,c,t1); vec2 pa=p-q0, ba=q1-q0; float h=sat(dot(pa,ba)/dot(ba,ba)); float d=length(pa-ba*h);
-    if(d<bd){ bd=d; bt=(float(i-1)+h)/14.; } q0=q1; }
-  return vec2(bd,bt); }
+  for(int i=1;i<=28;i++){ float t1=g*float(i)/28.; vec2 q1=bez(a,b,c,t1); vec2 pa=p-q0, ba=q1-q0; float h=sat(dot(pa,ba)/max(dot(ba,ba),1e-9)); float d=length(pa-ba*h);
+    if(d<bd){ bd=d; bt=g*(float(i-1)+h)/28.; } q0=q1; }
+  for(int k=0;k<3;k++){ vec2 B=bez(a,b,c,bt), D=2.*mix(b-a,c-b,bt), D2=2.*(c-2.*b+a); vec2 e=B-p;   /* Newton on the true curve: no polygon facets on fat lobes */
+    float f1=dot(e,D), f2=dot(D,D)+dot(e,D2); bt=clamp(bt-f1/max(abs(f2),1e-6)*sign(f2),0.,g); }
+  return vec2(length(bez(a,b,c,bt)-p),bt); }
 const vec3 CREAM=vec3(.96,.92,.83), INK=vec3(.012,.01,.014);
-vec3 hueRot(vec3 c, float a){ const vec3 k=vec3(.57735); float co=cos(a); return c*co+cross(k,c)*sin(a)+k*dot(k,c)*(1.-co); }
-void main(){ vec2 p=UV(), px=vec2(1.5/uRes.y);
-  vec2 q=p-uC.xy; q=rot(uRot)*q; q/=uC.z; float aa=fwidth(q.x)*1.2;
+void main(){ vec2 p=UV();
+  vec2 q=p-uC.xy; q=rot(uRot)*q; q/=uC.z; float aa=fwidth(q.x)*.9;
   q.x=abs(q.x); if(uQuad>.5) q.y=abs(q.y);
   vec3 col=INK;
-  /* the sun disc behind it all */
-  float dd=length(q-vec2(0.,.06))-.17; vec3 sun=mix(vec3(1.,.55,.05),vec3(.85,.1,.55),smoothstep(.28,-.1,q.y));
+  /* the sun disc behind it all, opening with the bloom */
+  float dd=length(q-vec2(0.,.06))-.17*smoothstep(0.,.35,uAll); vec3 sun=mix(vec3(1.,.55,.05),vec3(.85,.1,.55),smoothstep(.28,-.1,q.y));
   sun=mix(sun,vec3(.1,.75,.9),smoothstep(-.05,-.2,q.y)); col=mix(col,sun,smoothstep(aa,-aa,dd));
-  /* lobes, back to front */
-  for(int i=0;i<${NL};i++){ vec2 b=sdB(q,uLa[i].xy,uLa[i].zw,uLb[i].xy); float t=b.y, r=mix(uLb[i].z,uLb[i].w,smoothstep(0.,1.,t))*(1.+.12*uK*t);
+  /* lobes, back to front: each grows from its root, the bulb swelling at the growing tip */
+  for(int i=0;i<${NL};i++){ float g=uLg[i]; if(g<.004) continue; vec2 b=sdB(q,uLa[i].xy,uLa[i].zw,uLb[i].xy,g); float t=b.y, s=t/g;
+    float r=mix(uLb[i].z,uLb[i].w*(.35+.65*g),smoothstep(0.,1.,s))*(1.+.1*uK*s);
     float d=b.x-r;
     col=mix(col,INK,smoothstep(aa,-aa,d-.016));                                  /* keyline gap */
-    vec3 c=mix(uCA[i],uCB[i],smoothstep(.0,1.,t)); c=hueRot(c,uHue);
-    float sh=-d/max(r,.001), cream=step(.9,uCA[i].r*uCA[i].g*uCA[i].b+.1), cz=smoothstep(.15,.5,t)*(1.-cream);
-    vec3 core=hueRot(mix(uCC[i],uCC[i]*1.5,t),uHue);                                           /* the curl's inner core: a second gradient */
+    vec3 c=mix(uCA[i],uCB[i],smoothstep(.0,1.,s));
+    float sh=-d/max(r,.001), cream=step(.9,uCA[i].r*uCA[i].g*uCA[i].b+.1), cz=smoothstep(.15,.5,s)*(1.-cream);
+    vec3 core=mix(uCC[i],uCC[i]*1.5,s);
     c=mix(c,core,smoothstep(.55*r-aa,.55*r+aa,-d)*cz);
-    c=mix(c,INK,smoothstep(.011+aa,.011,abs(d+r*.55))*cz);                                              /* keyline round the core */
-    c*=.82+.18*smoothstep(0.,.5,sh);
+    c=mix(c,INK,smoothstep(.011+aa,.011,abs(d+r*.55))*cz);
+    c*=.84+.16*smoothstep(0.,.5,sh);
     col=mix(col,c,smoothstep(aa,-aa,d)); }
-  /* cream tendrils with dot ends */
-  for(int i=0;i<${NT};i++){ vec2 b=sdB(q,uTa[i].xy,uTa[i].zw,uTb[i].xy); float w=uTb[i].z*(1.-.25*b.y);
-    float d=b.x-w, de=length(q-uTb[i].xy)-uTb[i].w*(1.+.35*uK); d=min(d,de);
+  /* cream tendrils, drawn tip-first; the dot lands when the line is done */
+  for(int i=0;i<${NT};i++){ float g=uTg[i]; if(g<.004) continue; vec2 b=sdB(q,uTa[i].xy,uTa[i].zw,uTb[i].xy,g); float w=uTb[i].z*(1.-.25*b.y);
+    vec2 tip=bez(uTa[i].xy,uTa[i].zw,uTb[i].xy,g);
+    float d=b.x-w, de=length(q-tip)-max(w*1.05,uTb[i].w*smoothstep(.8,1.,g)*(1.+.35*uK)); d=min(d,de);
     col=mix(col,INK,smoothstep(aa,-aa,d-.014));
     col=mix(col,CREAM,smoothstep(aa,-aa,d)); }
-  /* centre bead and the dotted axes */
-  float dc=length(q)-.055*(1.+.2*uK); col=mix(col,INK,smoothstep(aa,-aa,dc-.014)); col=mix(col,CREAM,smoothstep(aa,-aa,dc));
-  for(int i=0;i<4;i++){ float fi=float(i); vec2 c1=vec2(1.02+fi*.07,0.), c2=vec2(0.,.5+fi*.065); float r1=.028-fi*.006;
+  /* centre bead and the dotted axes (they count up with the bloom) */
+  float dc=length(q)-.055*(1.+.2*uK)*smoothstep(0.,.15,uAll+.05); col=mix(col,INK,smoothstep(aa,-aa,dc-.014)); col=mix(col,CREAM,smoothstep(aa,-aa,dc));
+  for(int i=0;i<4;i++){ float fi=float(i); vec2 c1=vec2(1.02+fi*.07,0.), c2=vec2(0.,.5+fi*.065); float r1=(.028-fi*.006)*smoothstep(fi*.2,fi*.2+.2,uAll);
     col=mix(col,CREAM,smoothstep(aa,-aa,length(q-c1)-r1)); col=mix(col,CREAM,smoothstep(aa,-aa,length(vec2(q.x,abs(q.y))-c2)-r1*.9)); }
-  col=mix(col,vec3(1.)-col,uFl*.0)+uFl*.08;
+  col+=uFl*.06;
   o=vec4(col,1.); }`;
 
 
@@ -154,6 +157,25 @@ const LOBES = [[.08, .2, .18, .5, .36, .38, .03, .15], [.2, .1, .55, .36, .82, .
 const LCC = [[.4, .05, .55], [.04, .07, .3], [1, .55, .1], [.8, .08, .45], [.8, .12, .1], [0, 0, 0]];
 const LCA = [[1, .55, .05], [.08, .82, .95], [.85, .1, .6], [1, .45, .05], [1, .78, .15], [.96, .92, .83]], LCB = [[.85, .1, .6], [.1, .1, .4], [1, .5, .08], [.5, .1, .72], [.95, .22, .12], [.96, .92, .83]];
 const TENDS = [[.06, .06, .3, .06, .42, .2, .022, .042], [.06, .02, .45, .0, .62, .12, .02, .038], [.06, -.03, .4, -.06, .58, -.15, .021, .04], [.06, -.07, .25, -.08, .36, -.22, .022, .042], [.03, .1, .03, .25, .1, .33, .02, .036], [.03, -.1, .03, -.25, .1, -.33, .02, .036], [.55, .22, .75, .1, .9, .13, .016, .03]];
+/* round 4 (Clint 12/17: "don't move it, grow it"): every 32 beats the flourish retracts and regrows as a NEW mirrored layout,
+   jittered from his print so it keeps the look. Tendrils can branch: a child roots on its parent's midpoint and starts when the parent passes it. */
+const TEND0 = TENDS.concat([[.28, .07, .36, .2, .3, .3, .014, .028], [.3, -.06, .4, -.18, .32, -.28, .014, .028], [.21, .1, .28, .26, .22, .36, .012, .024]]);
+const TPAR0 = [-1, -1, -1, -1, -1, -1, -1, 0, 2, 3];
+function genFlourish(seed) { let x = seed * 9301 + 49297; const R = () => (x = (x * 9301 + 49297) % 233280) / 233280, J = (v, a) => v + (R() - .5) * 2 * a;
+  if (seed === 0) return { L: LOBES.map(e => e.slice()), T: TEND0.map(e => e.slice()), P: TPAR0.slice(), C: LOBES.map((e, i) => i) };
+  const rotP = (px, py, ox, oy, an, k) => { const c = Math.cos(an), s = Math.sin(an), dx = (px - ox) * k, dy = (py - oy) * k; return [ox + dx * c - dy * s, oy + dx * s + dy * c]; };
+  const flipAll = R() < .5 ? 1 : -1;
+  const L = LOBES.map((e, i) => { if (i === 5) return e.slice(); const an = J(0, .35), k = J(1, .22), [x0, y0] = [Math.max(.04, J(e[0], .06)), J(e[1], .06) * flipAll];
+    const [cx, cy] = rotP(e[2], e[3] * flipAll, e[0], e[1] * flipAll, an + J(0, .25), k), [ex, ey] = rotP(e[4], e[5] * flipAll, e[0], e[1] * flipAll, an, k);
+    return [x0, y0, Math.max(.02, cx), cy, Math.max(.05, Math.min(1.02, ex)), Math.max(-.46, Math.min(.46, ey)), e[6], e[7] * J(1, .2)]; });
+  const T = TENDS.map((e, i) => { const an = J(0, .45), k = J(1, .28); const [cx, cy] = rotP(e[2], e[3], e[0], e[1], an + J(0, .35), k), [ex, ey] = rotP(e[4], e[5], e[0], e[1], an, k);
+    return [e[0], e[1], Math.max(.01, cx), cy, Math.max(.02, Math.min(1.05, ex)), Math.max(-.47, Math.min(.47, ey)), e[6], e[7]]; });
+  const P = TPAR0.slice(0, 7);
+  for (let c = 0; c < 3; c++) { const pi = (R() * 7) | 0, pa = T[pi], tm = .4 + R() * .25, bx = (1 - tm) ** 2 * pa[0] + 2 * (1 - tm) * tm * pa[2] + tm * tm * pa[4], by = (1 - tm) ** 2 * pa[1] + 2 * (1 - tm) * tm * pa[3] + tm * tm * pa[5];
+    const sgn = R() < .5 ? 1 : -1, ln = .1 + R() * .14, an = Math.atan2(pa[5] - pa[1], pa[4] - pa[0]) + sgn * (.6 + R() * .7);
+    const ex = bx + Math.cos(an) * ln, ey = by + Math.sin(an) * ln; T.push([bx, by, bx + Math.cos(an - sgn * .5) * ln * .6, by + Math.sin(an - sgn * .5) * ln * .6, Math.max(.02, ex), Math.max(-.47, Math.min(.47, ey)), .013, .026]); P.push(pi); }
+  const C = [0, 1, 2, 3, 4]; for (let i = 4; i > 0; i--) { const j = (R() * (i + 1)) | 0; [C[i], C[j]] = [C[j], C[i]]; } C.push(5);
+  return { L, T, P, C }; }
 
 /* exStickers: a live version of his Sortof Yes collage cover. Panels slap in one per beat until the frame is packed, then live:
    the swirl panel flows, the checker waves, the pink splat's grain boils, neon outlines flicker on the hats, the wordmark sticker
@@ -224,27 +246,32 @@ export function ExitLive2(gx) {
       const L = LAY[ck.lay], E = []; L.forEach(e => E.push(e[0], e[1], e[2], e[3]));
       gx.pass(pC, Tg, { uRes: [Tg.w, Tg.h], uE: E, uA: ck.A, tL: tex.logos, tS: tex.figsdf, uLogo: ck.logo, uT: t, uK: ck.k, uHi: S.high || 0, uFl: ck.fl, uSw: hy }); },
 
-    exFlourish(Tg, a) { const S = a.S, t = a.now, hy = a.hy, asp = Tg.w / Tg.h, bt = Math.floor(S.beat);
-      if (!fw || fw.v !== a.v) { fw = { v: a.v, lt: t, lb: bt, ld: S.drop, cx: 0, cxv: 0, cy: 0, cyv: 0, sc: .2, scv: 0, ro: 0, rov: 0, k: 0, fl: 0, quad: 0, qT: -1, L: LOBES.map(() => ({ re: 0, rev: 0, cu: 0, cuv: 0 })), T: TENDS.map(() => ({ re: 0, rev: 0, cu: 0, cuv: 0 })) }; }
-      const dt = Math.min(1 / 20, Math.max(1 / 240, t - fw.lt)); fw.lt = t; const bass = S.bass || 0, blah = (S.noteK === "blah" || S.noteK === "hold") && S.note > .05;
-      if (bt !== fw.lb) { fw.lb = bt; fw.k = 1; const all = fw.L.concat(fw.T); all[(bt * 5) % all.length].rev += 2.5 + 2 * hy; all[(bt * 7 + 3) % all.length].cuv += (bt % 2 ? 1 : -1) * (1.5 + hy); }
-      if (S.drop < fw.ld - .5) { fw.quad = 1; fw.qT = S.beat + 16; fw.fl = 1; fw.scv += 3; for (const e of fw.L.concat(fw.T)) e.rev += 4; } fw.ld = S.drop;
-      if (fw.quad && S.beat > fw.qT) fw.quad = 0;
-      const wx = Math.sin(t * .13) * .55 + Math.sin(t * .071 + 1) * .25, wy = Math.sin(t * .17 + 2) * .1;
-      [fw.cx, fw.cxv] = spr(fw.cx, fw.cxv, wx * (asp - 1.6) / .6, .12, .9, dt); [fw.cy, fw.cyv] = spr(fw.cy, fw.cyv, wy, .15, .9, dt);
-      [fw.sc, fw.scv] = spr(fw.sc, fw.scv, .78 + .06 * bass + .05 * hy, .6, .45, dt); [fw.ro, fw.rov] = spr(fw.ro, fw.rov, .07 * Math.sin(t * .09), .2, .8, dt);
+    exFlourish(Tg, a) { const S = a.S, t = a.now, hy = a.hy, bt = Math.floor(S.beat);
+      /* round 4: it stays put and GROWS. A 32-beat life: lines draw out one or two per beat (tip-first, kicks push them), lobes bloom
+         behind them, children branch off their parents; beats 28-32 it pulls back in reverse, then regrows as a new layout.
+         The drop: everything blooms at once and the mirror goes four-way for 16 beats. */
+      if (!fw || fw.v !== a.v) { fw = { v: a.v, lt: t, lb: bt, ld: S.drop, k: 0, fl: 0, quad: 0, qT: -1, gen: -1, lay: null, born: bt, Lg: LOBES.map(() => [0, 0]), Tg: TEND0.map(() => [0, 0]), full: 0 }; }
+      const dt = Math.min(1 / 20, Math.max(1 / 240, t - fw.lt)); fw.lt = t;
+      const life = bt - fw.born;
+      if (!fw.lay || (life >= 32 && fw.Lg.every(g => g[0] < .02) && fw.Tg.every(g => g[0] < .02))) { fw.gen++; fw.lay = genFlourish(fw.gen === 0 ? 0 : (a.v * 31 + fw.gen * 7) % 997 + 1); fw.born = bt; fw.full = 0; }
+      const ph = bt - fw.born, retract = ph >= 28 && !fw.full;
+      if (bt !== fw.lb) { fw.lb = bt; fw.k = 1;
+        for (const g of fw.Lg.concat(fw.Tg)) if (!retract && g[0] > .02 && g[0] < .97) g[1] += 1.2 + 1.5 * hy; }   /* kicks shove whatever is growing */
+      if (S.drop < fw.ld - .5) { fw.quad = 1; fw.qT = S.beat + 16; fw.fl = 1; fw.full = 1; } fw.ld = S.drop;
+      if (fw.quad && S.beat > fw.qT) { fw.quad = 0; fw.full = 0; }
+      /* growth targets: tendrils start on beats 0..9 (children wait for their parent's midpoint), lobes bloom a beat behind their tendrils */
+      const L = fw.lay, nT = L.T.length, tStart = i => (L.P[i] >= 0 ? -1 : (i * 1.3) | 0), go = i => L.P[i] >= 0 ? fw.Tg[L.P[i]][0] > .55 : ph >= tStart(i);
+      for (let i = 0; i < fw.Tg.length; i++) { const g = fw.Tg[i], on = i < nT && (fw.full || (!retract && go(i))), tgt = on ? 1 : 0, rate = retract ? 2.2 + (nT - i) * .25 : 1.4;
+        const f = on ? 1.6 : rate; g[1] += ((tgt - g[0]) * f * f * 4 - g[1] * f * 2.2) * dt; g[0] = Math.max(0, Math.min(1, g[0] + g[1] * dt)); }
+      for (let i = 0; i < fw.Lg.length; i++) { const g = fw.Lg[i], on = fw.full || (!retract && ph >= 2 + i * 1.6), tgt = on ? 1 : 0, f = on ? 1.1 : 2.4;
+        g[1] += ((tgt - g[0]) * f * f * 4 - g[1] * f * 2.2) * dt; g[0] = Math.max(0, Math.min(1, g[0] + g[1] * dt)); }
       fw.k *= Math.exp(-dt * 6); fw.fl *= Math.exp(-dt * 4);
-      const pack = (src, st, isL) => { const A = [], B = [];
-        src.forEach((e, i) => { const s2 = st[i]; const n = Math.sin(t * (.21 + .05 * i) + i * 1.7), reT = .1 * bass + .08 * hy + .05 * n, cuT = .35 * n + (blah ? .6 * S.note * (i % 2 ? 1 : -1) : 0);
-          [s2.re, s2.rev] = spr(s2.re, s2.rev, reT, .9, .35, dt); [s2.cu, s2.cuv] = spr(s2.cu, s2.cuv, cuT, .5, .4, dt);
-          const [x0, y0, x1, y1, x2, y2] = e, k = 1 + s2.re, c = Math.cos(s2.cu * .5), sn = Math.sin(s2.cu * .5);
-          const ex = x0 + (x2 - x0) * k, ey = y0 + (y2 - y0) * k, mx = x0 + (x1 - x0) * k, my = y0 + (y1 - y0) * k;   /* reach: the arm extends from its root */
-          const cx2 = x0 + (mx - x0) * c - (my - y0) * sn, cy2 = y0 + (mx - x0) * sn + (my - y0) * c;                 /* curl: the control point swings */
-          const ex2 = x0 + (ex - x0) * Math.cos(s2.cu * .18) - (ey - y0) * Math.sin(s2.cu * .18), ey2 = y0 + (ex - x0) * Math.sin(s2.cu * .18) + (ey - y0) * Math.cos(s2.cu * .18);
-          A.push(x0, y0, cx2, cy2); B.push(ex2, ey2, e[6], e[7] * (isL ? 1 + .15 * fw.k * (i % 2) : 1)); });
-        return [A, B]; };
-      const [La, Lb] = pack(LOBES, fw.L, 1), [Ta, Tb] = pack(TENDS, fw.T, 0);
-      gx.pass(pF, Tg, { uRes: [Tg.w, Tg.h], uLa: La, uLb: Lb, uTa: Ta, uTb: Tb, uCA: LCA.flat(), uCB: LCB.flat(), uCC: LCC.flat(), uC: [fw.cx, fw.cy, fw.sc], uRot: fw.ro, uQuad: fw.quad, uK: fw.k, uFl: fw.fl, uHue: .25 * Math.sin(t * .05 + a.v), uT: t }); },
+      const La = [], Lb = [], Ta = [], Tb = [], CA = [], CB = [], CC = [];
+      L.L.forEach((e, i) => { La.push(e[0], e[1], e[2], e[3]); Lb.push(e[4], e[5], e[6], e[7]); const c = L.C[i]; CA.push(...LCA[c]); CB.push(...LCB[c]); CC.push(...LCC[c]); });
+      for (let i = 0; i < fw.Tg.length; i++) { const e = L.T[i] || [0, 0, 0, 0, 0, 0, 0, 0]; Ta.push(e[0], e[1], e[2], e[3]); Tb.push(e[4], e[5], e[6], e[7]); }
+      const all = (fw.Lg.reduce((s, g) => s + g[0], 0) + fw.Tg.slice(0, nT).reduce((s, g) => s + g[0], 0)) / (fw.Lg.length + nT);
+      gx.pass(pF, Tg, { uRes: [Tg.w, Tg.h], uLa: La, uLb: Lb, uTa: Ta, uTb: Tb, uLg: fw.Lg.map(g => Math.min(1, g[0])), uTg: fw.Tg.map((g, i) => i < nT ? Math.min(1, g[0]) : 0), uCA: CA, uCB: CB, uCC: CC,
+        uC: [0, 0, .8], uRot: 0, uQuad: fw.quad, uK: fw.k, uFl: fw.fl, uHue: 0, uT: t, uAll: all }); },
     exDrops(Tg, a) { const S = a.S, t = a.now, hy = a.hy, P = pts(); if (!P || !T("logos")) return; const asp = Tg.w / Tg.h, LW = 1.75;
       if (!dr || dr.v !== a.v) { const R = (s => () => (s = (s * 16807) % 2147483647) / 2147483647)(a.v * 131 + 7);
         dr = { v: a.v, R, lt: t, lb: Math.floor(S.beat), ld: S.drop, b0: S.beat, cyc: -1, logo: 0, asm: 0, asmv: 0, fl: 0, hi: 0, d: [] };

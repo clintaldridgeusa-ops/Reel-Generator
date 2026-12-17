@@ -19,7 +19,7 @@ export default {
     const lv = { progs: [...lv2.progs, ...lv0.progs], ok: n => { const s = own(n); return !!s && s.ok(n); }, clips: Object.assign({}, lv0.clips, lv2.clips, gv.clips) }, LV = Object.keys(lv.clips);
     /* round 3 (Clint's 12/17 review): the droplet logos are the star; splat star, collage, flourish and rings beside them */
     const W = { exDrops: 6, exSplash: 4, exStickers: 4, exFlourish: 4.5, exSpiral: 4, exFilmSpin: 5 };
-    const set = { ...clips, scenes: {}, hot: LV, first: "exDrops", gpu: lv, weight: k => W[k] ?? 1.5, clean: LV, busy: LV, noOverlay: LV, accents: ["#e8ff1a", "#ff2a1a", "#f4f1e6", "#7a5cff"], blends: ["screen", "difference", "exclusion", "lighten"],
+    const set = { ...clips, scenes: {}, hot: LV, first: "exDrops", gpu: lv, weight: k => W[k] ?? 1.5, clean: LV, busy: LV, noOverlay: LV, crisp: ["exFlourish"], accents: ["#e8ff1a", "#ff2a1a", "#f4f1e6", "#7a5cff"], blends: ["screen", "difference", "exclusion", "lighten"],
       transAdd: ["flow", "chrome", "wash", "echo", "swarm", "quartz", "stencil", "quartz", "stencil"], recentN: 4, transMin: { stencil: 2.6 }, transTex: k => k === "stencil" ? lv2.logoTex() : null,
       gaps: { intro: [32, 32], build: [32, 16, 32], peak: [16, 32, 16, 32], breakdown: [32, 64] },
       noMirror: LV, noInv: LV, dropFavs: ["exDrops", "exDrops", "exFlourish", "exSplash", "exStickers"], noWarm: FN };
