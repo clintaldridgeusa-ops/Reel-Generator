@@ -7,7 +7,7 @@ import { build } from "../glsl/chunks.js";
 import { Fluid } from "../sim/fluid.js";
 import { ReactionDiffusion } from "../sim/rd.js";
 
-export const TRANS = ["fade", "dissolve", "iris", "melt", "punch", "slices", "diff", "wipe", "mosaic", "luma", "ripple", "glitch", "zoom", "blinds", "doors", "ink", "flow", "chrome", "burn", "wash", "rot", "shatter", "echo", "swarm"];   // wash/rot are engine-driven (fluid / reaction-diffusion mask), only via set.transAdd
+export const TRANS = ["fade", "dissolve", "iris", "melt", "punch", "slices", "diff", "wipe", "mosaic", "luma", "ripple", "glitch", "zoom", "blinds", "doors", "ink", "flow", "chrome", "burn", "wash", "rot", "shatter", "echo", "swarm", "quartz", "stencil"];   // quartz/stencil: eXit (stencil reads a wordmark field from set.transTex); wash/rot are engine-driven (fluid / reaction-diffusion mask), only via set.transAdd
 export const BLENDS = ["screen", "multiply", "difference", "add", "overlay", "exclusion", "lighten"];
 
 const SECT = {
@@ -78,6 +78,20 @@ vec3 trans(vec2 uv){
   if(uKind==22){ float s=sin(E*PI); vec2 q=(uv-.5)*(1.-.045*s); q=rot(.035*s)*q; vec3 pv=texture(tPrev,q+.5).rgb*.93;   // echo: the feedback engine; the old clip leaves a trail of copies that shrink back into the new one
     vec3 c=mix(A(uv),B(uv),smoothstep(.25,.85,E)); return max(c,pv*s); }
   if(uKind==23){ return mix(A(uv),B(uv),E)*(1.-.88*sin(E*PI)); }                                                   // swarm: the frame goes dark; the particles (drawn after) carry the picture across
+  if(uKind==24){ float n=7., i=floor(uv.x*n), fx=fract(uv.x*n)-.5, g=sin(E*PI);                    // quartz: glass shafts rise like a graph, the new clip bent through them
+    float top=E*1.75-(h11(i*3.7+uSeed)*.3+abs(i-3.)*.07); if(uv.y>top) return A(uv);
+    vec3 b=B(uv+vec2(-fx*abs(fx)*.12*g/n*4.,.02*g*sin(uv.y*7.+i)));
+    float st=h21(vec2(floor(gl_FragCoord.x/2.),floor(gl_FragCoord.y/38.)+i*7.));
+    vec3 tint=mix(vec3(1.,.42,.08),vec3(.5,.18,1.),sat(uv.y*1.1+.15*sin(i*2.1+uSeed)))*(.7+.5*st);
+    vec3 rod=mix(b,b*.7+tint*.55,.65*g);
+    rod+=vec3(1.,.9,.8)*(smoothstep(.43,.5,abs(fx))*.55+smoothstep(.014,0.,abs(uv.y-top))*1.2)*g;    // edges + the cap catch the light
+    return rod; }
+  if(uKind==25){ float x1=.97, wv=.46/asp, s1=sat(E/.45), f2=sat((E-.42)/.58);                        // stencil: his wordmark runs up the right edge, its letters open onto the new clip, then it floods
+    vec2 lu=vec2((uv.y-.04)/.92,(x1-uv.x)/wv); float L=0.; if(lu.x>0.&&lu.x<1.&&lu.y>0.&&lu.y<1.){ vec2 l=texture(tM,lu).rg; L=fract(uSeed)<.5?l.r:l.g; }
+    float let=smoothstep(.48,.52,L)*step(lu.x,s1), key=smoothstep(.4,.43,L)*(1.-smoothstep(.47,.5,L))*step(lu.x,s1);
+    float edge=mix(1.05,-.15,f2*f2)+(fbm2(vec2(uv.y*6.,uSeed),3)-.5)*.12*sin(f2*PI);
+    float m=max(let,smoothstep(edge-.01,edge+.01,uv.x));
+    vec3 c=mix(A(uv),B(uv),m); return mix(c,vec3(.95,.9,.8),key*(1.-f2)); }
   vec3 c=vec3(0.); float z=sin(E*PI)*.25;                                                         // zoom blur through the cut
   for(int i=0;i<10;i++){ vec2 u=(uv-.5)*(1.-z*float(i)/10.)+.5; c+=E<.5?A(u):B(u); } return c/10.;
 }
@@ -264,6 +278,7 @@ export function createMixer(E, set, opt = {}) {
       if (vj.over && !vj.overLock) { const a = lumOf(vj.cur, vj.cv), o = lumOf(vj.over, vj.ov); if (a > .55 && o > .55) vj.over = null; }   // two pale layers stacked = mush
       if (noMirror.includes(vj.cur) || (vj.nxt && noMirror.includes(vj.nxt)) || (vj.over && noMirror.includes(vj.over))) vj.kal = 0;
       if (opt.force && names.includes(opt.force())) { vj.cur = opt.force(); vj.nxt = null; vj.over = null; }
+      if (window.VJ_GO && !vj.nxt && names.includes(window.VJ_GO)) { vj.forceNext = window.VJ_GO; window.VJ_GO = null; go(t, S, false); }   /* debug: start a transition into this clip now (with VJ_TRANS / VJ_DUR) */
       { const fo = window.VJ_OVER; if (fo) { if (vj.over !== fo[0]) vj.ov = 7; vj.over = fo[0]; vj.om = BLENDS.indexOf(fo[1]); vj.overTo = S.beat + 99; vj.overLock = true; } }   /* debug: force an overlay [clip, blend] */
       if (vj.over && (clean.includes(vj.cur) || clean.includes(vj.nxt))) vj.over = null;   // HD clips are shown on their own
       if (window.VJ_RAW) { vj.fb = 0; vj.kal = 0; vj.over = null; vj.hue = 0; vj.duo = 0; vj.post = 0; }   // debug: clips as drawn, no mixer FX
@@ -278,7 +293,7 @@ export function createMixer(E, set, opt = {}) {
       if (vj.nxt) { k = Math.min(1, (t - vj.t0) / vj.dur); draw("B", vj.nxt, vj.nv, P, hy, now, b, S); }
       if (vj.over) draw("C", vj.over, vj.ov, P, hy, now, b, S);
       else if (!vj.nxt && ++warmF % 2 === 0) { let wv = 0; const w = names.find(n => { if ((set.noWarm || []).includes(n) || (gpu.clips[n] && !gpu.ok(n))) return false; wv = [1, 2, 5].find(v => !warmed.has(n + "|" + v)) || 0; return wv > 0; }); if (w) { warmed.add(w + "|" + wv); const lg = window.VJ_WARMLOG; if (lg) { gx.gl.finish(); } const t0 = lg ? performance.now() : 0; draw("C", w, wv, P, hy, now, b, S); if (lg) { gx.gl.finish(); console.log("VJ_WARM " + w + "|" + wv + " " + (performance.now() - t0).toFixed(1) + " ms at " + now.toFixed(2)); } } }   /* window.VJ_WARMLOG = 1: time each warm draw (finds which clip pays a first-use cost) */   /* warm-up covers variants too: v 2 = alternate look, v 5 = inverted (its first luma readback stalled ~350 ms on the 3080, A3 12/16) */   /* warm-up: while nothing else is mixing, pre-draw one unseen clip into the idle overlay deck every 3rd frame, so a clip's first cut never hitches (3080: 100-217 ms on first hmMaw / hmOcto) */
-      gx.pass(pM, pp.write, { ...c, uRes: [MW, MH], tA: tx.A, tB: vj.nxt ? tx.B : tx.A, tC: tx.C, tPrev: pp.read.tex, tM: vj.nxt && eng[vj.kind] ? engine(t, S) : (black || (black = gx.target(4, 4))), uK: vj.nxt ? k : 0, uKind: TRANS.indexOf(vj.kind), uSeed: vj.seed,
+      gx.pass(pM, pp.write, { ...c, uRes: [MW, MH], tA: tx.A, tB: vj.nxt ? tx.B : tx.A, tC: tx.C, tPrev: pp.read.tex, tM: vj.nxt && eng[vj.kind] ? engine(t, S) : (vj.nxt && set.transTex && set.transTex(vj.kind)) || (black || (black = gx.target(4, 4))), uK: vj.nxt ? k : 0, uKind: TRANS.indexOf(vj.kind), uSeed: vj.seed,
         uOvA: vj.over ? (vj.overLock ? .72 : .45 + .35 * Math.sin(now * .6)) : 0, uBlend: vj.om, uFb: vj.fb * (.4 + .6 * hy) * (clean.includes(vj.cur) ? .25 : 1), uFz: vj.fz, uFr: vj.fr, uKal: vj.kal, uAcc: vj.acc });
       if (vj.nxt && vj.kind === "swarm" && pSw && k < 1) { const gl = gx.gl, GW = 192, GH = Math.round(192 * MH / MW); gx.bind(pp.write); gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
         pSw.use({ tA: tx.A, tB: tx.B, uK: k, uSeed: vj.seed, uGrid: [GW, GH], uRes: [MW, MH] }); gl.bindVertexArray(gx.vao); gl.drawArrays(gl.POINTS, 0, GW * GH); gl.disable(gl.BLEND); }
