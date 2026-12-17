@@ -22,10 +22,13 @@ export default {
   create(E) { const clips = ExitClips(), lv0 = ExitLive(E.gx), lv2 = ExitLive2(E.gx), lv3 = ExitLive3(E.gx), dn = ExitDancer(E.gx), bz = ExitBismuth(E.gx), gv = VideoClips(E.gx, FILM), wt = ExitWet(E.gx, gv, () => lv.clips), src = [wt, bz, dn, lv3, lv2, lv0, gv], own = n => src.find(s => s.clips[n]);
     const lv = { progs: [...wt.progs, ...bz.progs, ...dn.progs, ...lv3.progs, ...lv2.progs, ...lv0.progs], ok: n => { const s = own(n); return !!s && s.ok(n); }, clips: Object.assign({}, lv0.clips, lv2.clips, lv3.clips, bz.clips, dn.clips, gv.clips, wt.clips) }, LV = Object.keys(lv.clips);
     /* round 3 (Clint's 12/17 review): the droplet logos are the star; splat star, collage, flourish and rings beside them */
-    const W = { exDrops: 6, exSplash: 4, exStickers: 4, exFlourish: 4.5, exSpiral: 4, exFilmSpin: 2.5, exSpinWet: 2.5, exBlob: 4, exTunnel: 4.5, exBismuth: 4.5, exDancer: 5 };
+    const W = { exDrops: 6, exSplash: 4, exStickers: 4, exFlourish: 4.5, exSpiral: 4, exFilmSpin: 2.5, exSpinWet: 2.5, exBlob: 2.2, exTunnel: 4.5, exBismuth: 4.5, exDancer: 5 };
     const set = { ...clips, scenes: {}, hot: LV, first: "exDrops", gpu: lv, weight: k => W[k] ?? 1.5, clean: LV, busy: LV, noOverlay: LV, crisp: ["exFlourish"], accents: ["#e8ff1a", "#ff2a1a", "#f4f1e6", "#7a5cff"], blends: ["screen", "difference", "exclusion", "lighten"],
       transAdd: ["flow", "chrome", "wash", "echo", "swarm", "quartz", "stencil", "quartz", "stencil"], recentN: 4, transMin: { stencil: 2.6 }, transTex: k => k === "stencil" ? lv2.logoTex() : null,
       gaps: { intro: [32, 32], build: [32, 16, 32], peak: [16, 32, 16, 32], breakdown: [32, 64] },
-      noMirror: LV, noInv: LV, dropFavs: ["exDrops", "exDrops", "exFlourish", "exSplash", "exStickers", "exTunnel", "exBismuth", "exDancer"], noWarm: [...FN, "exSpinWet"] };
+      noMirror: LV, noInv: LV, maxPlays: { exBlob: 2 },
+      /* Clint 12/17: the dancer gets real screen time, two long scripted runs; bismuth dives its stairwell into the 1:26 drop */
+      dropPlan: dt => dt > 70 && dt < 100 ? [["exBismuth", 16]] : dt > 180 ? [["exDancer", 32]] : null,
+      dropAfter: dt => dt > 120 && dt < 160 ? ["exDancer", 16, 32, ["exDancer"]] : null, dropFavs: ["exDrops", "exDrops", "exFlourish", "exSplash", "exStickers", "exTunnel", "exBismuth", "exDancer"], noWarm: [...FN, "exSpinWet"] };
     return createMixer(E, set, { res: 2, hd: true, force: () => window.GT_SCENE }); },
 };

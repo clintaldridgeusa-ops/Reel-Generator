@@ -12,9 +12,12 @@ const float BR[11]=float[11](.055,.075,.062,.05,.062,.05,.09,.08,.062,.08,.062);
 float capd(vec3 p, vec3 a, vec3 b, float r){ vec3 pa=p-a, ba=b-a; float h=sat(dot(pa,ba)/dot(ba,ba)); return length(pa-ba*h)-r; }
 vec2 map(vec3 p){
   vec3 up=normalize(uJ[1]-uJ[0]);
-  float d=capd(p,uJ[0]+up*.04,uJ[1]-up*.04,.15)-.01*sin(dot(p,up)*20.)*0.;            /* torso */
-  for(int i=0;i<11;i++){ d=smin(d,capd(p,uJ[BN[i].x],uJ[BN[i].y],BR[i]),.05); }
-  vec2 r=vec2(d,1.);
+  float dt=capd(p,uJ[0]+up*.04,uJ[1]-up*.04,.15);                                       /* torso: the shirt */
+  dt=smin(dt,capd(p,uJ[3],uJ[6],.085),.06);
+  float dl=1e3; for(int i=2;i<11;i++){ dl=smin(dl,capd(p,uJ[BN[i].x],uJ[BN[i].y],BR[i]),.05); }
+  dl=min(dl,capd(p,uJ[1],uJ[2],BR[0]));
+  float d=smin(dt,dl,.04);
+  vec2 r=vec2(d,dt<dl?4.:1.);
   vec3 hu=normalize(uJ[2]-uJ[1]); vec3 hc=uJ[2];
   float hd=length((p-hc)*vec3(1.,.92,1.))-.125; if(hd<r.x) r=vec2(hd,2.);              /* head */
   float bn=max(length(p-hc-hu*.035)-.135,-dot(p-hc-hu*.01,hu));                          /* beanie */
@@ -71,6 +74,14 @@ void main(){ vec2 uv=UV(); vec2 fc=gl_FragCoord.xy;
   if(t>0.){ vec3 p=ro+rd*t, n=calcNd(p), R=reflect(rd,n); float ndv=max(dot(n,-rd),0.);
     vec3 e=env(R); vec3 tint=h.y==2.?vec3(.55,1.,.45):vec3(1.,.98,.96);
     col=e*tint*(.5+.5*fres(ndv,.65));
+    if(h.y==4.){ /* navy tee with his X on the chest */
+      vec3 up=normalize(uJ[1]-uJ[0]), rt=normalize(uJ[6]-uJ[3]), fw=normalize(cross(rt,up));
+      vec3 c0=uJ[0]+up*.33; vec3 q=p-c0; vec2 l=vec2(dot(q,rt),dot(q,up));
+      float xm=step(.0,dot(n,fw))*smoothstep(.026,.018,min(abs(l.x-l.y),abs(l.x+l.y)))*step(max(abs(l.x),abs(l.y)),.12);
+      float dif=max(dot(n,normalize(vec3(-.4,.85,.5))),0.);
+      vec3 navy=vec3(.025,.04,.12);
+      col=navy*(.35+1.4*dif)+navy*e*.25+vec3(1.,.1,.06)*.12*smoothstep(0.,-.6,n.y);
+      col=mix(col,vec3(.95,.92,.85)*(.4+.9*dif),xm); }
     if(h.y==3.){ float kn=.5+.5*sin(dot(p,vec3(0.,1.,0.))*90.)*sin(atan(p.x-uJ[2].x,p.z-uJ[2].z)*18.);
       col=vec3(.04,.05,.12)*(.6+.6*kn)+e*.06+vec3(1.,.1,.05)*.08*smoothstep(0.,-.5,R.y); }
     col+=vec3(.15,.9,1.)*pow(1.-ndv,3.)*.5*smoothstep(0.,.5,-n.x)+vec3(1.,.15,.8)*pow(1.-ndv,3.)*.5*smoothstep(0.,.5,n.x);   /* side rims */
