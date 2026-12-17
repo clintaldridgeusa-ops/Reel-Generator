@@ -68,54 +68,13 @@ void main(){ vec2 uv=UV(); vec3 ro=vec3(0.,0.,uZ), rd=normalize(vec3(uv*uFov,1.)
   col=col/(1.+col*.25);
   o=vec4(pow(clamp(col,0.,1.),vec3(1./2.2)),1.); }`;
 
-const BIS = `uniform float uGrow, uMelt, uOx, uT, uK, uFl; uniform vec3 uCr[3];   /* crystals: x, z, yaw */
-float lvl;
-float hopper(vec3 p, float yaw, float sc){ p.xz=rot(yaw)*p.xz; p/=sc; float d=1e3, n=min(uGrow,14.);
-  /* a hopper crystal: nested square rims, each one wider and taller than the last, so the middle is a stepped bowl.
-     A new rim grows on the outside per kick; the whole thing twists a little per step like the real thing. */
-  for(int i=0;i<14;i++){ float fi=float(i); if(fi>=n) break; float g=sat(n-fi);
-    float s=.2+fi*.058*g, top=(.07+fi*.048)*g*(1.-uMelt*.9);
-    vec3 q=p; q.xz=rot(fi*.04)*q.xz;
-    float wall=.05+.012*h11(fi*3.1);
-    float ob=sdBox(q-vec3(0.,top*.5,0.),vec3(s,top*.5,s)), ib=sdBox(q-vec3(0.,top*.5+.02,0.),vec3(s-wall,top*.5+.05,s-wall));
-    float f=max(ob,-ib)-.003; if(f<d){ d=f; lvl=fi; } }
-  return d*sc; }
-vec2 map(vec3 p){ lvl=0.; float d=p.y+.002; float dc=1e3; float l0=0.;
-  for(int k=0;k<3;k++){ vec3 c=uCr[k]; float sc=k==0?1.:.62-.08*float(k); float dk=hopper(p-vec3(c.x,0.,c.y),c.z,sc); if(dk<dc){ dc=dk; l0=lvl; } }
-  lvl=l0; dc=mix(dc,smin(dc,p.y-.02,.25),uMelt);                                        /* the drop melts it into the pool */
-  return dc<d?vec2(dc,1.+lvl*.01):vec2(d,0.); }
-vec3 env(vec3 r){ vec3 c=vec3(.02)+vec3(.35,.33,.4)*smoothstep(-.1,.9,r.y);           /* a soft bright dome so the metal never reads black */
-  c+=softbox(r,normalize(vec3(-.5,.8,.3)),vec2(.6,.4),vec3(4.,3.8,3.5));
-  c+=softbox(r,normalize(vec3(.8,.3,-.4)),vec2(.25,.6),vec3(3.,1.3,.4));
-  c+=softbox(r,normalize(vec3(-.7,.2,-.6)),vec2(.25,.6),vec3(.8,.5,3.2));
-  c+=vec3(.12,.09,.14)*smoothstep(-.3,.1,r.y)*smoothstep(.4,0.,r.y); return c; }
-void main(){ vec2 uv=UV(); vec3 ro=uCamPos, rd=camRay(uv);
-  vec3 col=mix(vec3(.02,.015,.03),vec3(.07,.04,.09),smoothstep(-.4,.5,uv.y)); float hit=0.; float t=.1; vec2 h;
-  for(int i=0;i<150;i++){ h=map(ro+rd*t); if(h.x<.0008*t){ hit=1.; break; } t+=h.x*.8; if(t>14.) break; }
-  if(hit>.5){ vec3 p=ro+rd*t, n=calcN(p,.0015), R=reflect(rd,n); float ndv=max(dot(n,-rd),0.);
-    if(h.y<.5){ /* dark pool floor: a soft mirror */
-      col=env(R)*.12*fres(ndv,.04)+vec3(.008,.006,.012); }
-    else { float lv=(h.y-1.)*100.;
-      float th=.1+lv*.13+uOx+.15*gnoise(p*4.+uT*.05)+.25*p.y;                              /* oxide thickness: climbs with the steps, slides with the bass */
-      /* bismuth oxide order: gold -> magenta -> violet/blue -> teal -> green-gold, saturated */
-      float ph=fract(th);
-      vec3 film=ph<.2?mix(vec3(1.,.72,.15),vec3(1.,.2,.55),ph/.2):ph<.4?mix(vec3(1.,.2,.55),vec3(.45,.2,1.),(ph-.2)/.2):ph<.6?mix(vec3(.45,.2,1.),vec3(.1,.6,1.),(ph-.4)/.2):ph<.8?mix(vec3(.1,.6,1.),vec3(.15,.95,.6),(ph-.6)/.2):mix(vec3(.15,.95,.6),vec3(1.,.72,.15),(ph-.8)/.2);
-      film=pow(film,vec3(1.6)); vec3 c=env(R)*film*1.9*(.55+.45*fres(ndv,.6));
-      c+=film*.12*max(dot(n,normalize(vec3(-.5,.8,.3))),0.);
-      c=mix(c,env(R)*vec3(1.,.98,.95),uMelt*.7);                                           /* melted: plain liquid chrome */
-      col=c+uFl*.15; }
-    col=mix(col,vec3(.02,.015,.03),sat((t-7.)/7.)); }
-  col=col*(1.+col/6.)/(1.+col);
-  o=vec4(pow(clamp(col,0.,1.),vec3(1./2.2)),1.); }`;
-
 export function ExitLive3(gx) {
   const pB = gx.program(build(BLOB, ["hash", "noise"]), "exBlob");
   const pT = gx.program(build(TUN, ["hash", "noise", "rm"]), "exTunnel");
-  const pX = gx.program(build(BIS, ["hash", "noise", "sdf", "rm", "cam", "light"]), "exBismuth");
-  const progs = [pB, pT, pX];
+  const progs = [pB, pT];
   const spr = (x, v, tgt, f, z, dt) => { const w = 6.283 * f; v += (-w * w * (x - tgt) - 2 * z * w * v) * dt; return [x + v * dt, v]; };
   const R = Math.random;
-  let bl = null, tu = null, bi = null;
+  let bl = null, tu = null;
   const clips = {
     exBlob(Tg, a) { const S = a.S, t = a.now, hy = a.hy, bt = Math.floor(S.beat), bass = S.bass || 0;
       if (!bl || bl.v !== a.v) bl = { v: a.v, lt: t, lb: bt, ld: S.drop, B: Array.from({ length: NB }, (_, i) => ({ x: .1 + R() * .5, y: (R() - .5) * .6, vx: 0, vy: 0, r: .05 + R() * .05, tx: 0, ty: 0 })),
@@ -148,20 +107,6 @@ export function ExitLive3(gx) {
       [tu.fov, tu.fovv] = spr(tu.fov, tu.fovv, 1 + .25 * tu.od, 1.2, .5, dt);
       tu.z += Math.max(.3, tu.sp) * dt; tu.k *= Math.exp(-dt * 6); tu.fl *= Math.exp(-dt * 4); tu.od *= Math.exp(-dt * .35);
       gx.pass(pT, Tg, { uRes: [Tg.w, Tg.h], uZ: tu.z, uTw: tu.tw, uChaos: Math.min(1, hy * 1.2 + tu.od), uFov: tu.fov, uT: t, uFl: tu.fl, uK: tu.k, uLob: 5 }); },
-
-    exBismuth(Tg, a) { const S = a.S, t = a.now, hy = a.hy, bt = Math.floor(S.beat), bass = S.bass || 0;
-      if (!bi || bi.v !== a.v) bi = { v: a.v, lt: t, lb: bt, ld: S.drop, g: 6, gt: 6, melt: 0, meltv: 0, ox: 0, k: 0, fl: 0, cam: R() * 6.28, yaw: [R() * 3, R() * 3, R() * 3] };
-      const dt = Math.min(1 / 20, Math.max(1 / 240, t - bi.lt)); bi.lt = t;
-      if (bt !== bi.lb) { bi.lb = bt; bi.k = 1; if (bi.melt < .3) bi.gt = Math.min(14, bi.gt + 1); }          /* a step per kick */
-      if (S.drop < bi.ld - .5) { bi.meltv += 7; bi.fl = 1; } bi.ld = S.drop;
-      [bi.melt, bi.meltv] = spr(bi.melt, bi.meltv, 0, .28, .7, dt); bi.melt = Math.max(0, Math.min(1, bi.melt));
-      if (bi.melt > .6) bi.gt = 2;                                                                              /* melted: it regrows from the pool */
-      if (bi.gt >= 14 && bt % 32 === 0 && bi.melt < .05) bi.gt = 3;                                             /* fully grown for a while: reset the cycle */
-      bi.g += (bi.gt - bi.g) * Math.min(1, dt * 6);
-      bi.ox += dt * (.03 + .5 * bass); bi.k *= Math.exp(-dt * 6); bi.fl *= Math.exp(-dt * 4); bi.cam += dt * (.08 + .1 * hy);
-      const d = 3.3, el = .78 + .1 * Math.sin(t * .2);
-      gx.pass(pX, Tg, { uRes: [Tg.w, Tg.h], uCamPos: [Math.sin(bi.cam) * d * Math.cos(el), d * Math.sin(el) + .3, Math.cos(bi.cam) * d * Math.cos(el)], uCamTa: [0, .25, 0], uCamLens: [2.1, 0],
-        uGrow: bi.g, uMelt: bi.melt, uOx: bi.ox, uT: t, uK: bi.k, uFl: bi.fl, uCr: [0, 0, bi.yaw[0], 1.0, -.35, bi.yaw[1], -.85, .45, bi.yaw[2]] }); },
   };
   const ok = n => progs.every(p => p.done && p.ok);
   return { progs, ok, clips };
