@@ -100,11 +100,95 @@ void main(){ vec2 uv=UV();
   o3=mix(o3,vec3(1.)-o3,uFl);
   o=vec4(o3,1.); }`;
 
+
+const HOLO = `uniform sampler2D tH, tW; uniform vec2 uWS; uniform float uT, uK, uRip[6], uDrip, uHi, uFl, uWob;
+vec3 holo(float x){ float t=TAU*x; vec3 c=vec3(.62+.38*cos(t), .32+.3*cos(t+2.2), .66+.34*cos(t+4.1)); return c*c*1.9; }   /* holo leaning magenta / orange / violet, a little cyan in the turns */
+float H(vec2 q){ return texture(tH,q).r; }
+void main(){ vec2 uv=UV(); vec3 col=vec3(.004,.003,.006);
+  /* faint violet contour lines behind, warped like the cover backgrounds */
+  float cl=sin((uv.y*18.+3.*sin(uv.x*2.3+uT*.2))*1.)*.5+.5; col+=vec3(.25,.06,.5)*pow(cl,40.)*.12*smoothstep(.9,.2,length(uv*vec2(.6,1.)));
+  /* the wordmark: embossed liquid holo chrome */
+  vec2 wc=vec2(0.,.12+.012*sin(uT*.8)); vec2 q=(uv-wc)/uWS+.5; q.x+=.004*uWob*sin(q.y*40.+uT*9.);
+  float hh=0.;
+  if(q.x>0.&&q.x<1.&&q.y>0.&&q.y<1.){ vec2 e=vec2(1.5/1024.,1.5/400.);
+    hh=H(q); float hx=H(q+vec2(e.x,0.))-H(q-vec2(e.x,0.)), hy=H(q+vec2(0.,e.y))-H(q-vec2(0.,e.y));
+    vec3 n=normalize(vec3(-hx*9.,-hy*9.,1.)); vec4 w=texture(tW,q);
+    float ink=1.-dot(w.rgb,vec3(.33)); float m=w.a*smoothstep(.02,.2,hh);
+    vec3 v=vec3(0.,0.,1.); vec3 R=reflect(-v,n);
+    vec3 film=holo(.35*R.x+.55*R.y+.15*uT+hh*.8);
+    float spec=pow(max(dot(R,normalize(vec3(-.3,.6,.75))),0.),40.)*2.5+pow(max(dot(R,normalize(vec3(.5,-.2,.84))),0.),60.)*1.5;
+    vec3 c=film*(.35+.65*hh)+vec3(1.,.96,.9)*spec;
+    c=mix(c,c*.12,ink*.9);                               /* the dark letter lines stay as grooves */
+    col=mix(col,c,m); }
+  /* drips off the letters: tapered necks smooth-joined to a bead, lengths grow with the bass */
+  float dd=1e3; float top=wc.y-uWS.y*.36;
+  for(int i=0;i<7;i++){ float fi=float(i), x=-.5+fi*.165+.035*sin(fi*7.1);
+    float L=(.05+.2*h11(fi*3.3))*(.35+uDrip)+.015*sin(uT*1.3+fi), w0=.014+.009*h11(fi*5.1);
+    vec2 pa=vec2(x,top+.02), pb=vec2(x,top-L); vec2 d=uv-pa, ba=pb-pa; float hh2=sat(dot(d,ba)/dot(ba,ba));
+    float r=mix(w0*1.1,w0*.55,pow(hh2,.6)); float cap=length(d-ba*hh2)-r;
+    float bead=length(uv-pb-vec2(0.,-w0*.6))-w0*1.55;
+    float sm=.012; float hq=sat(.5+.5*(bead-cap)/sm); dd=min(dd,mix(bead,cap,hq)-sm*hq*(1.-hq)); }
+  float dm=smoothstep(.0025,-.0025,dd);
+  if(dm>0.){ float e=sat(-dd*45.); vec3 n=normalize(vec3(dFdx(dd),dFdy(dd),.0015)*vec3(1.,1.,1.)); n=normalize(vec3(n.xy*(1.-e),e+.2));
+    vec3 c=holo(n.x*.35+n.y*.25+uv.y*1.5+.15*uT)*(.45+.55*e)+vec3(1.,.95,.9)*pow(max(dot(n,normalize(vec3(-.4,.5,.75))),0.),30.)*1.6;
+    col=mix(col,c,dm); }
+  /* the pool: concentric holo ripples launched on the kick */
+  vec2 pc=vec2(0.,-.34); vec2 pq=(uv-pc)*vec2(1.,3.4); float pr=length(pq);
+  float pool=smoothstep(.62,.58,pr);
+  float rp=0.; for(int i=0;i<6;i++){ float a=uRip[i]; if(a<0.) continue; float r=a*.35; rp+=smoothstep(.012,0.,abs(pr-r))*exp(-a*1.2); }
+  float base=pow(.5+.5*sin(pr*42.-uT*2.),18.)*.25;
+  col+=holo(pr*1.5+.12*uT+atan(pq.y,pq.x)*.08)*(rp*1.6+base)*pool;
+  col+=vec3(.9,.3,.05)*exp(-pr*5.)*.08*pool;
+  col+=uFl*vec3(1.,.8,.6)*.3;
+  col=col*(1.+col/5.)/(1.+col);
+  o=vec4(pow(clamp(col,0.,1.),vec3(1./2.2)),1.); }`;
+
+
+const SPIRAL = `uniform sampler2D tFH; uniform vec2 uFS; uniform float uT, uSpin, uRing, uFl, uHi, uK;
+vec3 grad(float x){ return x<.5?mix(vec3(.30,.05,.75),vec3(1.,.15,.55),x*2.):mix(vec3(1.,.15,.55),vec3(1.,.55,.1),x*2.-1.); }   /* violet -> magenta -> orange */
+float hud(vec2 uv, vec2 a, vec2 b){ return smoothstep(.0018,0.,abs(sdBox2(uv-(a+b)*.5,(b-a)*.5))); }
+void main(){ vec2 uv=UV(); float asp=uRes.x/uRes.y; vec3 col=vec3(.006,.005,.008);
+  /* the figure: his concentric-figure glyph as a lit relief, printed in halftone dots */
+  vec2 fc=vec2(.18,-.04); vec2 q=(uv-fc)/uFS+.5; float lit=0., a=0.;
+  if(q.x>0.&&q.x<1.&&q.y>0.&&q.y<1.){ vec2 e=vec2(2./512.,2./660.); float h=texture(tFH,q).r;
+    float hx=texture(tFH,q+vec2(e.x,0.)).r-texture(tFH,q-vec2(e.x,0.)).r, hy=texture(tFH,q+vec2(0.,e.y)).r-texture(tFH,q-vec2(0.,e.y)).r;
+    vec3 n=normalize(vec3(-hx*6.,-hy*6.,1.)); lit=sat(dot(n,normalize(vec3(.55,.5,.67))))*h; a=smoothstep(.05,.25,h); }
+  float cell=uRes.y/95.; vec2 g=rot(.5)*gl_FragCoord.xy/cell; vec2 gi=fract(g)-.5;
+  float dotR=sqrt(lit)*.62; float dt=smoothstep(dotR+.08,dotR-.08,length(gi))*a;
+  float side=sat(.5+.9*(uv.x-fc.x)+.6*(uv.y-fc.y));
+  col=mix(col,grad(side*.8+lit*.4)*1.15,dt);
+  /* the spiral ring around the head: a flat disc seen at a tilt, arms wound in, hot white core */
+  vec2 hc=fc+vec2(0.,uFS.y*.2); vec2 d=(uv-hc)*vec2(1.,1./.2)*rot(.0); d=rot(-.08)*d; float R=.52*uRing;
+  float r=length(d)/R, th=atan(d.y,d.x);
+  float arms=pow(.5+.5*cos(2.*th-r*9.*TAU*.3*3.-uSpin),24.)+pow(.5+.5*cos(2.*th-r*9.*TAU*.3*3.-uSpin+PI),24.)*.7;
+  float rings=pow(.5+.5*cos(r*TAU*14.-uSpin*.5),30.)*.35;
+  float disc=smoothstep(1.,.95,r)*smoothstep(0.,.08,r);
+  vec3 sc=mix(vec3(1.,.95,.75),mix(vec3(1.,.45,.08),vec3(.5,.1,1.),sat(r*1.5-.3)),smoothstep(0.,.25,r));
+  float behind=step(0.,d.y)*a;   /* the far half of the disc passes behind the head */
+  vec3 ring=sc*(arms*1.6+rings+exp(-r*9.)*3.)*disc*(1.-behind*.95);
+  col+=ring*(1.+uK*.5);
+  /* HUD: frame lines, corner crosses, moon phases, a barcode, a wireframe hourglass, magenta wave lines */
+  float x0=-.5*asp+.05, x1=.5*asp-.05;
+  col+=vec3(.9,.86,.78)*(smoothstep(.0016,0.,abs(uv.y-.44))*step(x0+.25,uv.x)*step(uv.x,x0+1.1)+smoothstep(.0016,0.,abs(uv.x-(x1-.08)))*step(-.3,uv.y)*step(uv.y,.1))*.55;
+  for(int i=0;i<2;i++){ vec2 c=i==0?vec2(x0,.44):vec2(x1,-.44); col+=vec3(.9,.86,.78)*.7*(smoothstep(.0018,0.,abs(uv.x-c.x))*step(abs(uv.y-c.y),.03)+smoothstep(.0018,0.,abs(uv.y-c.y))*step(abs(uv.x-c.x),.03)); }
+  for(int i=0;i<5;i++){ float fi=float(i); vec2 mc=vec2(x0+.04,.2-fi*.075); float m=smoothstep(.024,.02,length(uv-mc)); float ph=(fi-2.)*.017+.012*sin(uT*.5);
+    m*=1.-smoothstep(.024,.02,length(uv-mc-vec2(ph,0.)))*step(.001,abs(fi-2.)); col=mix(col,vec3(.93,.88,.78),m); }
+  vec2 bc=uv-vec2(x1-.2,.1); if(abs(bc.x)<.05&&abs(bc.y)<.12){ float bar=step(.45,h11(floor(bc.y*260.)+floor(uT*2.)*0.)); col=mix(col,vec3(.93,.88,.78),bar*.85); }
+  vec2 hg=uv-vec2(x0+.42,-.22); if(abs(hg.x)<.14&&abs(hg.y)<.2){ float yy=hg.y/.2, w=.03+.11*yy*yy; float vl=0.; for(int k=-4;k<=4;k++){ vl+=smoothstep(.0022,0.,abs(hg.x-float(k)/4.*w)); }
+    float hl=smoothstep(.0022,0.,abs(fract(yy*4.+uT*.25)-.5)*.05)*step(abs(hg.x),w); col+=vec3(.9,.86,.8)*(vl*.6+hl*.5)*(1.-.5*yy*yy); col+=vec3(1.,.4,.05)*smoothstep(-.2,-.05,-hg.y-.15)*.25*step(abs(hg.x),w); }
+  vec2 wq=uv-vec2(x1-.45,-.3); if(wq.x>-.25&&wq.x<.3&&abs(wq.y)<.14){ float wl=0.; for(int k=0;k<9;k++){ float fk=float(k); wl+=smoothstep(.003,0.,abs(wq.y-(fk-4.)*.025-.04*sin(wq.x*14.+fk*.4+uT*1.5)*(.5+uHi))); }
+    col+=vec3(.9,.15,.8)*wl*.55*smoothstep(-.25,0.,wq.x); }
+  col+=uFl*vec3(1.,.75,.5)*.35;
+  col=col*(1.+col/5.)/(1.+col);
+  o=vec4(pow(clamp(col,0.,1.),vec3(1./2.2)),1.); }`;
+
 export function ExitLive(gx) {
   const pS = gx.program(build(SPLASH, ["hash", "noise", "sdf", "rm", "cam", "light"]), "exSplash");
   const pF = gx.program(build(FLOUR, []), "exFlourish");
   const pC = gx.program(build(`uniform sampler2D tC; void main(){ o=vec4(texture(tC,vUv).rgb,1.); }`, []), "exCopy");
-  const progs = [pS, pF, pC];
+  const pH = gx.program(build(HOLO, ["hash"]), "exHolo");
+  const pP = gx.program(build(SPIRAL, ["hash", "sdf"]), "exSpiral");
+  const progs = [pS, pF, pC, pH, pP];
   const spr = (x, v, tgt, f, z, dt) => { const w = 6.283 * f; v += (-w * w * (x - tgt) - 2 * z * w * v) * dt; return [x + v * dt, v]; };
   const rnd = s => () => (s = (s * 16807) % 2147483647) / 2147483647;
   /* images: Clint's own art, embedded as data URLs */
@@ -112,7 +196,14 @@ export function ExitLive(gx) {
   for (const k of NAMES) { const im = new Image(); im.onload = () => { loaded++; }; im.src = STICKERS[k]; IM[k] = im; }
   const texF = {}; const flourTex = k => { if (!texF[k] && IM[k].complete && IM[k].naturalWidth) texF[k] = gx.texture(IM[k]); return texF[k]; };
   const cv = document.createElement("canvas"), g = cv.getContext("2d"), tex = gx.texture(null);
-  let sp = null, sk = null, fl = null;
+  let sp = null, sk = null, fl = null, ho = null, texH = null, texW = null, sr = null, texFH = null;
+  const figTex = () => { if (texFH) return true; const im = IM.figure; if (!im.complete || !im.naturalWidth) return false;
+    const c = document.createElement("canvas"); c.width = 512; c.height = Math.round(512 * im.naturalHeight / im.naturalWidth); const x = c.getContext("2d");
+    x.fillStyle = "#000"; x.fillRect(0, 0, c.width, c.height); x.filter = "blur(4px)"; x.drawImage(im, 0, 0, c.width, c.height); x.filter = "none"; texFH = gx.texture(c); return true; };
+  const holoTex = () => { if (texH) return true; const im = IM.wordUnit; if (!im.complete || !im.naturalWidth) return false;
+    const c = document.createElement("canvas"); c.width = 1024; c.height = Math.round(1024 * im.naturalHeight / im.naturalWidth); const x = c.getContext("2d");
+    x.fillStyle = "#000"; x.fillRect(0, 0, c.width, c.height); x.filter = "blur(5px)"; x.drawImage(im, 0, 0, c.width, c.height); x.filter = "none";
+    texH = gx.texture(c); texW = gx.texture(im); return true; };
   const KIT = ["wordUnit", "wordApq", "figure", "flake", "sigil"];
   const grain = (() => { const c = document.createElement("canvas"); c.width = c.height = 256; const x = c.getContext("2d"), d = x.createImageData(256, 256);
     for (let i = 0; i < d.data.length; i += 4) { const v = Math.random() * 255; d.data[i] = d.data[i + 1] = d.data[i + 2] = v; d.data[i + 3] = 22; } x.putImageData(d, 0, 0); return c; })();
@@ -133,6 +224,24 @@ export function ExitLive(gx) {
       const yaw = .32 * Math.sin(sp.yaw) + .04 * Math.sin(t * .41), el = .06 + .05 * Math.sin(t * .23), dist = 8.3 - .4 * hy;
       gx.pass(pS, T, { uRes: [T.w, T.h], uTime: t, uFrame: 0, uCamPos: [Math.sin(yaw) * dist, Math.sin(el) * dist, Math.cos(yaw) * dist], uCamTa: [0, .05, 0], uCamLens: [2.4, .02 * Math.sin(t * .13)],
         uBulb: sp.bu, uScale: sp.sc, uCurl: sp.cu, uSpray: Math.max(0, sp.spr), uFling: Math.max(0, sp.fli), uHi: sp.hi, uBW: a.v % 3 === 2 ? 1 : 0, uT: t, uFl: sp.fl }); },
+    exHolo(T, a) { const S = a.S, t = a.now, bt = Math.floor(S.beat), hy = a.hy; if (!holoTex()) return;
+      if (!ho || ho.v !== a.v) ho = { v: a.v, lt: t, lb: bt, ld: S.drop, rip: [-1, -1, -1, -1, -1, -1], k: 0, dr: 0, fl: 0, wob: 0 };
+      const dt = Math.min(1 / 20, Math.max(1 / 240, t - ho.lt)); ho.lt = t;
+      if (bt !== ho.lb) { ho.lb = bt; ho.rip.unshift(0); ho.rip.length = 6; ho.k = 1; }
+      if (S.drop < ho.ld - .5) { ho.fl = 1; ho.wob = 1; for (let i = 0; i < 3; i++) { ho.rip.unshift(-i * .15); ho.rip.length = 6; } } ho.ld = S.drop;
+      ho.rip = ho.rip.map(r => r < -.9 ? -1 : r + dt * (1.1 + .8 * hy)); ho.rip = ho.rip.map(r => r > 3 ? -1 : r);
+      ho.dr += ((S.bass || 0) * .9 + hy * .5 - ho.dr) * Math.min(1, dt * 3); ho.fl *= Math.exp(-dt * 5); ho.wob *= Math.exp(-dt * 2.5);
+      const im = IM.wordUnit, ws = 1.28, asp = im.naturalWidth / im.naturalHeight;
+      gx.pass(pH, T, { uRes: [T.w, T.h], tH: texH, tW: texW, uWS: [ws, ws / asp], uT: t, uK: ho.k, uRip: ho.rip.map(r => r < 0 ? -1 : r), uDrip: ho.dr, uHi: S.high || 0, uFl: ho.fl, uWob: ho.wob + .15 * (S.hatP || 0) }); },
+    exSpiral(T, a) { const S = a.S, t = a.now, bt = Math.floor(S.beat), hy = a.hy; if (!figTex()) return;
+      if (!sr || sr.v !== a.v) sr = { v: a.v, lt: t, lb: bt, ld: S.drop, spin: 0, ring: 1, rv: 0, fl: 0, k: 0 };
+      const dt = Math.min(1 / 20, Math.max(1 / 240, t - sr.lt)); sr.lt = t;
+      if (bt !== sr.lb) { sr.lb = bt; sr.rv += .6 + .8 * hy; sr.k = 1; }
+      if (S.drop < sr.ld - .5) { sr.rv += 4; sr.fl = 1; } sr.ld = S.drop;
+      [sr.ring, sr.rv] = spr(sr.ring, sr.rv, 1 + .06 * (S.bass || 0), 1.8, .3, dt); sr.k *= Math.exp(-dt * 6); sr.fl *= Math.exp(-dt * 5);
+      sr.spin += dt * (1.2 + 2.5 * hy + ((S.noteK === "blah" || S.noteK === "hold") ? 3 * S.note : 0));
+      const im = IM.figure, fh = .86, asp = im.naturalWidth / im.naturalHeight;
+      gx.pass(pP, T, { uRes: [T.w, T.h], tFH: texFH, uFS: [fh * asp, fh], uT: t, uSpin: sr.spin, uRing: sr.ring, uFl: sr.fl, uHi: S.high || 0, uK: sr.k }); },
     exStickers(T, a) { const S = a.S, t = a.now, bt = Math.floor(S.beat), hy = a.hy, W = Math.min(T.w, 1920), H = Math.round(W * T.h / T.w);
       if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
       if (!sk || sk.v !== a.v) { const R = rnd(a.v * 977 + 13); sk = { v: a.v, R, lb: bt, ld: S.drop, lt: t, list: [], peel: [], bg: [["#e8ff1a", "#0b0a0c"], ["#0b0a0c", "#f4ecd8"], ["#ff6a1a", "#0b0a0c"]][a.v % 3], slot: 0, big: null, kick: 0 };
