@@ -85,6 +85,12 @@ vec3 trans(vec2 uv){
     vec3 tint=mix(vec3(1.,.42,.08),vec3(.5,.18,1.),sat(uv.y*1.1+.15*sin(i*2.1+uSeed)))*(.7+.5*st);
     vec3 rod=mix(b,b*.7+tint*.55,.65*g);
     rod+=vec3(1.,.9,.8)*(smoothstep(.43,.5,abs(fx))*.55+smoothstep(.014,0.,abs(uv.y-top))*1.2)*g;    // edges + the cap catch the light
+    for(int j=0;j<6;j++){ float fj=float(j), hx=h11(i*7.3+fj*3.1+uSeed)-.5, dir=mod(fj,2.)<.5?1.:-1.;   // light runs up and down the fine grain (Clint 12/17): saturated yellow/orange and violet->orange
+      float lx=smoothstep(3.2/uRes.x*n,.6/uRes.x*n,abs(fx-hx*.8)); float lg=smoothstep(14./uRes.x*n,0.,abs(fx-hx*.8));
+      float y0=fract(h11(i*1.7+fj*5.3)+dir*(uTime*(.45+.35*h11(fj+i))+uBeat.x*.07))*1.6-.3, dy=(uv.y-y0)*dir;
+      float tail=smoothstep(-.42,0.,dy)*smoothstep(.02,0.,dy);
+      vec3 lc=mod(fj,2.)<.5?mix(vec3(1.,.9,.05),vec3(1.,.35,.0),sat(-dy/.42)):mix(vec3(.6,.1,1.),vec3(1.,.4,.05),sat(-dy/.42));
+      float a2=tail*g*step(uv.y,top); rod=mix(rod,lc*(1.3+.8*uBeat.z),sat(lx*a2)); rod+=lc*lg*lg*a2*.35; }
     return rod; }
   if(uKind==25){ float x1=.97, wv=.46/asp, s1=sat(E/.3), f2=sat((E-.62)/.38);                        // stencil: his wordmark runs up the right edge, its letters open onto the new clip, then it floods
     vec2 lu=vec2((uv.y-.04)/.92,(x1-uv.x)/wv); float L=0.; if(lu.x>0.&&lu.x<1.&&lu.y>0.&&lu.y<1.){ vec2 l=texture(tM,lu).rg; L=fract(uSeed)<.5?l.r:l.g; }
