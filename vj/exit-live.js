@@ -6,28 +6,29 @@
 // The rest of the eXit live set (droplet logos, collage, flourish, rings) lives in vj/exit-live2.js.
 import { build } from "../glsl/chunks.js";
 
-const SPLASH = `uniform float uBulb, uScale, uCurl, uSpray, uFling, uHi, uBW, uT, uFl;
+const SPLASH = `uniform float uBulb, uScale, uCurl, uSpray, uFling, uHi, uBW, uT, uFl, uPunch, uSquash, uExp, uBound; uniform mat3 uR; uniform vec4 uFd[4];
 float rc(vec3 p, vec3 a, vec3 b, float ra, float rb){ return sdCone(p,a,b,ra,rb); }
 /* the splat star (Clint's Sortof Yes collage, 12/17): a glossy hub, seven teardrop arms of uneven length and size, thrown flat in xy.
    No spine, no mirror: nothing a bug can grow from. Arm table: angle, length, bulb radius, bend. */
 const vec4 ARM[7]=vec4[7](vec4(1.58,1.6,.28,.10), vec4(2.3,.92,.15,-.3), vec4(2.9,1.5,.34,.08), vec4(3.95,1.62,.36,-.14), vec4(4.66,1.42,.26,.18), vec4(5.5,1.,.16,.3), vec4(.14,1.34,.27,-.12));
 vec3 armP(int k, float s){ vec4 A=ARM[k]; float i=float(k);
   float an=A.x+.07*sin(uT*.6+i*2.1)+uCurl*.35*s*(mod(i,2.)<.5?1.:-1.);
-  float L=A.y*(1.+.12*uFling)*(1.+.04*sin(uT*.9+i));
+  float L=A.y*(1.+.12*uFling+.22*uPunch*(.7+.3*h11(i*3.1)))*(1.+.04*sin(uT*.9+i));   /* kicks punch the arms out; they snap back on a spring */
   float a=an+(A.w+.08*sin(uT*.45+i*1.3))*s*(1.+uCurl);   /* each arm bends a little as it throws out */
   return vec3(vec2(cos(a),sin(a))*L*s, .08*sin(i*2.3+uT*.3)*s); }
-vec2 map(vec3 p){ p/=uScale;
-  float d=length(p*vec3(1.,1.,1.7))-.34*(1.+.08*uBulb);                     /* hub: a flattened glossy bead */
+vec2 map(vec3 p){ p=uR*p; p/=uScale;
+  float d=length(p*vec3(1./(1.+.28*uSquash),1.+.22*uSquash,1.7))-.34*(1.+.08*uBulb)*(1.-.5*uExp);   /* hub: a flattened glossy bead, squashed by the bass */                     /* hub: a flattened glossy bead */
   for(int k=0;k<7;k++){ float i=float(k); vec4 A=ARM[k];
-    float rb=A.z*(1.+.3*uBulb*(.6+.4*h11(i*5.3))), r0=.07, da=1e3; vec3 a=armP(k,0.);
+    float rb=A.z*(1.+.3*uBulb*(.6+.4*h11(i*5.3))), r0=.07*(1.-.9*sat(uExp*1.6)), da=1e3; vec3 a=armP(k,0.);   /* the drop snaps the necks */
     for(int j=1;j<=3;j++){ float s1=float(j)/3., s0=s1-1./3.; vec3 b=armP(k,s1*(1.-.55*rb/A.y));   /* the neck stops short of the bulb */
       float ra=mix(r0,rb*.75,pow(s0,2.6)), rr=mix(r0,rb*.75,pow(s1,2.6)); da=min(da,rc(p,a,b,ra,rr)); a=b; }
-    da=smin(da,length(p-armP(k,1.-.5*rb/A.y))-rb,.12);                                   /* the teardrop bulb */
+    da=smin(da,length(p-armP(k,1.-.5*rb/A.y)*(1.+2.2*uExp*(.7+.5*h11(i*7.7))))-rb*(1.-.25*uExp),.12);   /* the teardrop bulb (flies off on the drop) */                                   /* the teardrop bulb */
     d=smin(d,da,.16); }
   /* loose drops beyond three of the tips; they spray out on the drop and spring home */
   for(int k=0;k<3;k++){ int ai=k*2+1; float i=float(k); vec3 b=armP(ai,1.); vec3 dir=normalize(vec3(b.xy,0.)+1e-4);
     vec3 c=b+dir*(.3+.8*uSpray*(.6+.5*h11(i*4.3)))+vec3(0.,.06*sin(uT*.9+i*2.),0.);
     d=min(d,length(p-c)-(.06+.03*h11(i*9.1))*(1.+.4*uBulb)); }
+  for(int k=0;k<4;k++){ vec4 F=uFd[k]; if(F.w>0.) d=smin(d,length(p-F.xyz)-F.w,.05); }   /* teardrops flung off the tips on kicks */
   return vec2(d*uScale*.8,1.); }
 vec3 holo(float x){ x=fract(x)*4.; vec3 C[5]=vec3[5](vec3(1.,.42,.08),vec3(1.,.18,.66),vec3(.32,.36,1.),vec3(.55,.9,1.),vec3(1.,.42,.08)); int i=int(x); return mix(C[i],C[i+1],smoothstep(0.,1.,fract(x)))*1.5; }   /* thin film without the green: orange, magenta, blue, ice */
 vec3 env(vec3 r){   /* a dark studio of hard strips: chrome is the reflection of contrast, so most of it stays black */
@@ -49,9 +50,9 @@ void main(){ vec2 uv=UV(); vec3 ro=uCamPos, rd=camRay(uv), f=normalize(uCamTa-uC
   bg+=sun*exp(-max(r-.4,0.)*9.)*.08*(1.-uBW);
   float ring=smoothstep(.003,0.,abs(r-.47))*.4+smoothstep(.003,0.,abs(r-.52))*.18; bg+=vec3(1.,.5,.2)*ring*(1.-uBW);
   vec3 col=bg; float hit=0., lum=0.;
-  float bb=dot(ro,rd), cc=dot(ro,ro)-9.*uScale*uScale, disc=bb*bb-cc;
+  float bb=dot(ro,rd), cc=dot(ro,ro)-uBound*uBound*uScale*uScale, disc=bb*bb-cc;
   if(disc>0.){ float t=max(-bb-sqrt(disc),0.), t1=-bb+sqrt(disc);
-    for(int i=0;i<110;i++){ float h=map(ro+rd*t).x; if(h<.0006*t){ hit=1.; break; } t+=h; if(t>t1) break; }
+    for(int i=0;i<120;i++){ float h=map(ro+rd*t).x; if(h<.0006*t){ hit=1.; break; } t+=h; if(t>t1) break; }
     if(hit>0.){ vec3 p=ro+rd*t, n=calcN(p,.002), R=reflect(rd,n); float ndv=max(dot(n,-rd),0.);
       float scr=.85+.15*h21(floor(vec2(dot(p.xy,vec2(.7,.7))*220.,p.z*9.)));   /* fine scratches */
       vec3 film=holo(ndv*1.6+.25*gnoise(p*3.+uT*.1)+.1*uT);
@@ -88,23 +89,38 @@ export function ExitLive(gx) {
   const progs = [pS];
   const spr = (x, v, tgt, f, z, dt) => { const w = 6.283 * f; v += (-w * w * (x - tgt) - 2 * z * w * v) * dt; return [x + v * dt, v]; };
   let sp = null;
+  const ARMJ = [[1.58, 1.6, .28], [2.3, .92, .15], [2.9, 1.5, .34], [3.95, 1.62, .36], [4.66, 1.42, .26], [5.5, 1., .16], [.14, 1.34, .27]];   /* mirror of the shader ARM table: angle, length, bulb */
   const clips = {
     exSplash(T, a) { const S = a.S, t = a.now, bt = Math.floor(S.beat), hy = a.hy;
-      if (!sp || sp.v !== a.v) sp = { v: a.v, lt: t, lb: bt, ld: S.drop, bu: 0, buv: 0, sc: 1, scv: 0, cu: 0, cuv: 0, spr: 0, sprv: 0, fli: 0, fliv: 0, yaw: 0, fl: 0, hi: 0 };
+      if (!sp || sp.v !== a.v) sp = { v: a.v, lt: t, lb: bt, ld: S.drop, bu: 0, buv: 0, sc: 1, scv: 0, cu: 0, cuv: 0, spr: 0, sprv: 0, fli: 0, fliv: 0, fl: 0, hi: 0,
+        pu: 0, puv: 0, sq: 0, sqv: 0, ex: 0, exv: 0, rz: 0, rzv: .4, tx: 0, txv: 0, ty: 0, tyv: 0, fd: [] };
       const dt = Math.min(1 / 20, Math.max(1 / 240, t - sp.lt)); sp.lt = t;
       const blah = (S.noteK === "blah" || S.noteK === "hold") && S.note > .05, bass = S.bass || 0;
-      if (bt !== sp.lb) { sp.lb = bt; sp.buv += 2.2 + 2.5 * hy; }
-      if (S.drop < sp.ld - .5) { sp.sprv += 7; sp.fliv += 6; sp.buv += 6; sp.fl = 1; } sp.ld = S.drop;
+      if (bt !== sp.lb) { sp.lb = bt; sp.buv += 2.2 + 2.5 * hy; sp.puv += 9 + 7 * hy; sp.rzv += (.9 + 1.4 * hy) * (bt % 4 === 0 ? 1.6 : 1);   /* kick: punch + a spin shove */
+        sp.txv += (Math.random() - .5) * (2 + 3 * hy); sp.tyv += (Math.random() - .5) * (2 + 3 * hy);                                                 /* and a tumble */
+        const k = ARMJ[(Math.random() * 7) | 0]; sp.fd.push({ an: k[0], L: k[1], r: k[2] * .55, age: 0, sp: 1.6 + 1.4 * hy + Math.random() }); if (sp.fd.length > 4) sp.fd.shift(); }
+      if (S.drop < sp.ld - .5) { sp.sprv += 7; sp.fliv += 6; sp.buv += 6; sp.fl = 1; sp.exv += 9; sp.rzv += 6; } sp.ld = S.drop;
       [sp.bu, sp.buv] = spr(sp.bu, sp.buv, .1 * bass, 3.2, .3, dt); sp.bu = Math.max(-.2, Math.min(.8, sp.bu));
+      [sp.pu, sp.puv] = spr(sp.pu, sp.puv, 0, 2.6, .28, dt);                                   /* bouncy: overshoots, snaps back */
+      [sp.sq, sp.sqv] = spr(sp.sq, sp.sqv, 1.4 * Math.max(0, bass - .35), 3, .35, dt);
+      [sp.ex, sp.exv] = spr(sp.ex, sp.exv, 0, .32, .55, dt); sp.ex = Math.max(0, sp.ex);       /* the drop: blows apart, slams back together */
       [sp.sc, sp.scv] = spr(sp.sc, sp.scv, .8 + .07 * bass + .05 * hy, 1.2, .6, dt);
       [sp.cu, sp.cuv] = spr(sp.cu, sp.cuv, blah ? .9 * S.note : .12 * Math.sin(t * .3), .8, .5, dt);
       [sp.spr, sp.sprv] = spr(sp.spr, sp.sprv, 0, .35, .45, dt); sp.spr = Math.max(-.2, sp.spr);
       [sp.fli, sp.fliv] = spr(sp.fli, sp.fliv, 0, .5, .4, dt); sp.fli = Math.max(-.2, sp.fli);
+      sp.rzv += (.35 + .9 * hy - sp.rzv) * Math.min(1, dt * 1.5); sp.rz += sp.rzv * dt;      /* spin: a base speed that kicks shove past */
+      [sp.tx, sp.txv] = spr(sp.tx, sp.txv, .35 * Math.sin(t * .37), .45, .35, dt); [sp.ty, sp.tyv] = spr(sp.ty, sp.tyv, .3 * Math.sin(t * .29 + 1), .45, .35, dt);
       sp.hi += ((S.high || 0) * (.5 + hy) + (S.hatP || 0) * .7 - sp.hi) * Math.min(1, dt * 12); sp.fl *= Math.exp(-dt * 4);
-      sp.yaw += dt * (.05 + .12 * hy);
-      const yaw = .32 * Math.sin(sp.yaw) + .04 * Math.sin(t * .41), el = .06 + .05 * Math.sin(t * .23), dist = 8.3 - .4 * hy;
-      gx.pass(pS, T, { uRes: [T.w, T.h], uTime: t, uFrame: 0, uCamPos: [Math.sin(yaw) * dist, Math.sin(el) * dist, Math.cos(yaw) * dist], uCamTa: [0, .05, 0], uCamLens: [2.4, .02 * Math.sin(t * .13)],
-        uBulb: sp.bu, uScale: sp.sc, uCurl: sp.cu, uSpray: Math.max(0, sp.spr), uFling: Math.max(0, sp.fli), uHi: sp.hi, uBW: a.v % 3 === 2 ? 1 : 0, uT: t, uFl: sp.fl }); },
+      const cz = Math.cos(sp.rz), sz = Math.sin(sp.rz), cx = Math.cos(sp.tx), sx = Math.sin(sp.tx), cy = Math.cos(sp.ty), sy = Math.sin(sp.ty);
+      const mul = (A, B) => { const C = []; for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) C[i * 3 + j] = A[i * 3] * B[j] + A[i * 3 + 1] * B[3 + j] + A[i * 3 + 2] * B[6 + j]; return C; };
+      const Rz = [cz, -sz, 0, sz, cz, 0, 0, 0, 1], Rx = [1, 0, 0, 0, cx, -sx, 0, sx, cx], Ry = [cy, 0, sy, 0, 1, 0, -sy, 0, cy], M = mul(Rz, mul(Rx, Ry));
+      const uR = [M[0], M[3], M[6], M[1], M[4], M[7], M[2], M[5], M[8]];   /* column-major for GLSL */
+      const fd = []; for (const f of sp.fd) { f.age += dt; const L = f.L * (1 + .1) + f.age * f.sp, r = f.r * Math.max(0, 1 - f.age / 1.1); fd.push(Math.cos(f.an) * L, Math.sin(f.an) * L, .1 * f.age, r > .01 ? r : 0); }
+      while (fd.length < 16) fd.push(0, 0, 0, 0);
+      const dist = 8.3 - .4 * hy;
+      gx.pass(pS, T, { uRes: [T.w, T.h], uTime: t, uFrame: 0, uCamPos: [0, .35, dist], uCamTa: [0, .05, 0], uCamLens: [2.4, .02 * Math.sin(t * .13)],
+        uBulb: sp.bu, uScale: sp.sc, uCurl: sp.cu, uSpray: Math.max(0, sp.spr), uFling: Math.max(0, sp.fli), uHi: sp.hi, uBW: a.v % 3 === 2 ? 1 : 0, uT: t, uFl: sp.fl,
+        uPunch: sp.pu, uSquash: sp.sq, uExp: sp.ex, uBound: 3.2 + 3 * sp.ex + 2, uR, uFd: fd }); },
   };
   const ok = () => progs.every(p => p.done && p.ok);
   return { progs, ok, clips };
