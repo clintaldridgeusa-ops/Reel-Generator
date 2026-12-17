@@ -284,11 +284,11 @@ export function GotThatR2(gx) {
     poly(top, "#fbf1dc", "#141018", 4 * u); poly(ring(FR * .93, TH, 72), null, "rgba(20,16,24,.18)", 1.5 * u);
     // smile: an arc that hops on the snare and turns with the orbiting eyes
     const smA = sc.orb * sc.oa * .5, smH = TH + sc.sm.h * .55, cA = Math.cos(smA), sA = Math.sin(smA);
-    const arc = Array.from({ length: 25 }, (_, i) => { const t = .16 * Math.PI + i / 24 * .68 * Math.PI, x = Math.cos(t) * .5, z = .1 + Math.sin(t) * .36; return [x * cA - z * sA, z * cA + x * sA]; });
+    const arc = Array.from({ length: 25 }, (_, i) => { const t = .16 * Math.PI + i / 24 * .68 * Math.PI, m2 = sc.orb, x = Math.cos(t) * (.5 + .22 * m2), z = .1 * (1 - m2) + Math.sin(t) * (.36 + .36 * m2);   /* orbiting: the smile widens onto a ring outside the eye circle, so it never crosses them */ return [x * cA - z * sA, z * cA + x * sA]; });
     if (sc.sm.h > .01) { g.strokeStyle = "rgba(20,16,24,.18)"; g.lineWidth = 10 * u; g.beginPath(); arc.forEach((q, i) => { const p = pr(q[0], TH, q[1]); i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1]); }); g.stroke(); }
     g.strokeStyle = "#141018"; g.lineWidth = .075 * f / D; g.beginPath(); arc.forEach((q, i) => { const p = pr(q[0], smH, q[1]); i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1]); }); g.stroke();
     // eyes: formation <-> orbit, each on its own spring; tracers trail the motion
-    const eyeP = sc.eyes.map((e, k) => { const [fx, fz] = EYES[k], an = sc.oa + k * 1.0472, ox = Math.cos(an) * .42, oz = -.18 + Math.sin(an) * .42, m = sc.orb;
+    const eyeP = sc.eyes.map((e, k) => { const [fx, fz] = EYES[k], an = sc.oa + k * 1.0472, ox = Math.cos(an) * .3, oz = -.22 + Math.sin(an) * .3, m = sc.orb;
       const x = fx + (ox - fx) * m, z = fz + (oz - fz) * m, p = pr(x, TH + e.h, z), s0 = pr(x, TH, z); return { e, p, s0 }; });
     for (const o of eyeP) { const rr = .11 * o.p[2]; o.e.tr.push([o.p[0], o.p[1], rr]); if (o.e.tr.length > 14) o.e.tr.shift();
       g.fillStyle = `rgba(20,16,24,${.3 / (1 + o.e.h * 3)})`; g.beginPath(); g.ellipse(o.s0[0], o.s0[1], .09 * o.s0[2] * (1 + o.e.h * .4), .09 * o.s0[2] * cp * (1 + o.e.h * .4), 0, 0, 7); g.fill(); }
