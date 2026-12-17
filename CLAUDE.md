@@ -140,7 +140,7 @@ Ten track boards, one per song on the tapes (A sides then B sides), built from C
 
 | # | Board | Track | Concept | Status |
 |---|---|---|---|---|
-| A1 | exit | eXit | Chrome tribal sigil, round hill door, red grid; door blows open on the drop | Ready for review |
+| A1 | exit | eXit | The game's eXit wall clips (sigil, door, alien, liquid, caustic, collage, flake, eye, worm, blob) on the two-deck mixer, synced to the track (140 BPM, drops 27.9/85.7/137.1/195.4); raymarch v0.2 kept as LAB exitrm | Base port 12/16; art pass next from Clint's refs |
 | A2 | sludge | Sludge | Moving copperplate engraving: hooded procession, gothic nave, black sun, gold only | Ready for review |
 | A3 | convex | Convex | An optics lab that should not exist, paced for fluid movement (~8-10 scenes, ~10-12 cuts, long liquid transitions, iris favourite, hard cuts only on the 3 drops): Cycles films of the 8-layer Convex Assembly (loop, glide, orbit as the spine; drop blow-apart, axis dive on the drops; glass torus flower, checker funnel) + live ferrofluid, jelly checker, gyroid, self-drawing assembly sheet with ray-trace panel + the game torus; helper slots for wave plane, subwoofers, funnel move/dive, torus zoom; black/chrome/orange/violet | 95%, parked for final polish (12/16) |
 | A4 | gotthat | Got That | The game's six-dot clips (spruced) + live 3D mug head, koi rider, tube dancer, inflatable tube men; two decks + overlay, 16 transitions, FX rack, song-aware pacing ; scripted drop run-ups (inflatables / campfire / koi), dancer alone on every drop, exploded smileChip after 1:00, inflatables close | 100% (Clint 12/16); 3080: 59.9 fps, p99 16.9 ms, first-use hitches fixed |
