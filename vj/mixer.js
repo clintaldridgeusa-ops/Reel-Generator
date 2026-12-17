@@ -278,6 +278,8 @@ export function createMixer(E, set, opt = {}) {
         if (vj.planKey !== key && !vj.nxt && toDrop >= 1 && (!gpu.clips[e[0]] || gpu.ok(e[0]))) { vj.planKey = key; if (vj.cur !== e[0]) { vj.forceNext = e[0]; vj.saveFavs = false; go(t, S, false, "fade", e[2] ?? .8); } vj.lastCut = S.beat; } }
       /* set.cue = { clip: beat }: a once-per-track feature scene, cut in on that beat (never random-picked before it; cap repeats with set.maxPlays), held set.hold[clip] beats */
       if (set.cue && !vj.nxt) for (const k in set.cue) if (!(vj.plays || {})[k] && S.beat >= set.cue[k] && S.beat < set.cue[k] + 16 && k !== vj.cur && (!gpu.clips[k] || gpu.ok(k))) { vj.forceNext = k; vj.saveFavs = false; go(t, S, false, "fade", 2.5); vj.lastCut = S.beat; vj.at = S.beat + ((set.hold && set.hold[k]) || 32); vj.fxAt = nextAt(S.beat, 16); console.log("VJ cue " + k + " @beat " + S.beat.toFixed(1)); break; }
+      if (set.until && set.until[vj.cur] && !vj.nxt && !dropSoon) { const u = set.until[vj.cur];   /* set.until {clip: {done(), max}}: the clip holds until it says it is done (max beats), then cuts on the next beat */
+        if (!u.done() && held < (u.max || 96)) vj.at = Math.max(vj.at, S.beat + 1); else if (vj.uK !== vj.lastCut) { vj.uK = vj.lastCut; vj.at = Math.min(vj.at, S.beat + 2); } }
       if (vj.nxt && set.preDrop && set.preDrop.includes(vj.nxt) && dropSoon) {}
       else if (squeeze) { go(t, S, false, null, Math.min(1.2, (toDrop - 2) * 60 / (S.bpm || 120))); vj.lastCut = S.beat; vj.at = S.beat + 16; }
       else if (S.beat >= vj.at && !vj.nxt && !dropSoon) { vj.lastCut = S.beat; go(t, S, vj.sect === "peak" && rnd() < .5); vj.at = nextAt(S.beat, pick((set.gaps && set.gaps[vj.sect]) || X.gaps)); vj.fxAt = nextAt(S.beat, 16); }
