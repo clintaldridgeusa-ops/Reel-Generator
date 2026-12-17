@@ -286,6 +286,180 @@ def checker_mat():   # warped pink/orange checker on black, emissive like his re
     cxyz = N.new("ShaderNodeCombineXYZ"); dv = N.new("ShaderNodeMath"); dv.operation = "DIVIDE"; dv.inputs[1].default_value = 4.; L.new(sv.outputs[0], dv.inputs[0]); L.new(dv.outputs[0], cxyz.inputs[0]); L.new(cxyz.outputs[0], mp.inputs["Location"]); mp.inputs["Scale"].default_value = (18., 1., 1.)
     L.new(mp.outputs["Vector"], ck.inputs["Vector"]); L.new(ck.outputs["Color"], b.inputs["Emission Color"]); b.inputs["Emission Strength"].default_value = 3.; return m
 
-SHOTS = dict(ex_coral=ex_coral, ex_spin=ex_spin)
+# ---------------- bismuth (round 6, Clint 12/17) ----------------
+# Clint: the live bismuth "looks like cheap software", not iridescent, no floor; loves the movement and the dive; wants it way prettier,
+# a slower dive, and to come out the far side "like a portal": out of another crystal's hole, camera facing out, panning as it rises.
+# Real bismuth: hopper crystals = square rims stepping down into a hollow centre, slightly spiralled, oxide thin film in bands
+# (gold, magenta, violet, blue, teal) on mirror metal. Floor = molten bismuth, a liquid silver mirror to the horizon.
+BIS_PORTAL = 24   # the beat the camera hits the molten pool at the bottom of the stairwell (the board starts the film 24 beats before the drop)
+def bis_mat():   # mirror metal with an oxide film whose thickness bands with height + drift noise, offset per crystal
+    m = bpy.data.materials.new("ex_bis"); m.use_nodes = True; N, L = nodes(m); b = bsdf(m); setp(b, Base=(.86, .84, .86, 1), Metal=1, Rough=.07)
+    def op(o, a, b_):
+        n_ = N.new("ShaderNodeMath"); n_.operation = o
+        for i, v in enumerate((a, b_)):
+            if isinstance(v, (int, float)): n_.inputs[i].default_value = v
+            else: L.new(v, n_.inputs[i])
+        return n_.outputs[0]
+    tc = N.new("ShaderNodeTexCoord"); sp = N.new("ShaderNodeSeparateXYZ"); L.new(tc.outputs["Object"], sp.inputs[0]); oi = N.new("ShaderNodeObjectInfo")
+    nz = N.new("ShaderNodeTexNoise"); nz.inputs["Scale"].default_value = 1.3; nz.inputs["Detail"].default_value = 4; L.new(tc.outputs["Object"], nz.inputs["Vector"])
+    band = op("FRACT", op("ADD", op("ADD", op("MULTIPLY", sp.outputs[2], 1.7), op("MULTIPLY", nz.outputs["Fac"], .9)), op("MULTIPLY", oi.outputs["Random"], 3.1)), 0.)
+    thick = op("ADD", 160., op("MULTIPLY", band, 420.))               # 180-740 nm: straw gold -> magenta -> violet -> blue -> teal -> gold again
+    if "Thin Film Thickness" in b.inputs: L.new(thick, b.inputs["Thin Film Thickness"]); b.inputs["Thin Film IOR"].default_value = 1.9
+    # the oxide colour itself: metal tint walks the oxide sequence with height + noise and shifts with the viewing angle (iridescence)
+    lw = N.new("ShaderNodeLayerWeight"); lw.inputs["Blend"].default_value = .45
+    hue = op("FRACT", op("ADD", band, op("MULTIPLY", lw.outputs["Facing"], .45)), 0.)
+    rp = N.new("ShaderNodeValToRGB"); R_ = rp.color_ramp.elements; rp.color_ramp.interpolation = "B_SPLINE"
+    R_[0].position = 0.; R_[0].color = (1., .72, .18, 1); R_[1].position = 1.; R_[1].color = (1., .72, .18, 1)
+    for pos, c in ((.17, (1., .3, .55, 1)), (.33, (.55, .18, 1., 1)), (.5, (.12, .4, 1., 1)), (.66, (.1, .9, .85, 1)), (.82, (.75, .95, .35, 1))): e = R_.new(pos); e.color = c
+    L.new(hue, rp.inputs["Fac"]); L.new(rp.outputs["Color"], b.inputs["Base Color"])
+    gl = N.new("ShaderNodeTexWave"); gl.wave_type = "BANDS"; gl.bands_direction = "Z"; gl.inputs["Scale"].default_value = 9.; gl.inputs["Distortion"].default_value = 1.5; gl.inputs["Detail"].default_value = 3   # growth striations
+    L.new(tc.outputs["Object"], gl.inputs["Vector"]); bp = N.new("ShaderNodeBump"); bp.inputs["Strength"].default_value = .06; bp.inputs["Distance"].default_value = .01; L.new(gl.outputs["Fac"], bp.inputs["Height"]); L.new(bp.outputs["Normal"], b.inputs["Normal"])
+    return m
+def molten_mat(drift):   # liquid bismuth: silver mirror, slow heat shimmer, a faint warm glow in the troughs
+    m = bpy.data.materials.new("ex_molten"); m.use_nodes = True; N, L = nodes(m); b = bsdf(m); setp(b, Base=(0, 0, 0, 1), Metal=0, Rough=.03, Coat=0); b.inputs["Specular IOR Level"].default_value = .22   # black glass-smooth melt: reflection only, no diffuse (diffuse caught the sky boxes as a grey sheet)
+    tc = N.new("ShaderNodeTexCoord"); tc.object = drift; nz = N.new("ShaderNodeTexNoise"); nz.inputs["Scale"].default_value = .7; nz.inputs["Detail"].default_value = 4
+    L.new(tc.outputs["Object"], nz.inputs["Vector"]); bp = N.new("ShaderNodeBump"); bp.inputs["Strength"].default_value = .3; bp.inputs["Distance"].default_value = .05
+    L.new(nz.outputs["Fac"], bp.inputs["Height"]); L.new(bp.outputs["Normal"], b.inputs["Normal"]); return m
+def bis_world():   # the room: camera rays see near-black violet; everything else sees black with white softboxes (no geometry, so the mirror pool shows no posts)
+    w = bpy.context.scene.world; N = w.node_tree.nodes; L = w.node_tree.links; bg = N["Background"]
+    def op(o, a, b_=0.):
+        n_ = N.new("ShaderNodeMath"); n_.operation = o
+        for i_, v in enumerate((a, b_)):
+            if isinstance(v, (int, float)): n_.inputs[i_].default_value = v
+            else: L.new(v, n_.inputs[i_])
+        return n_.outputs[0]
+    tc = N.new("ShaderNodeTexCoord"); sp = N.new("ShaderNodeSeparateXYZ"); L.new(tc.outputs["Generated"], sp.inputs[0])
+    az = op("ARCTAN2", sp.outputs[1], sp.outputs[0]); el = sp.outputs[2]
+    acc = None
+    BOX = ((0., .62, .55, .12, (1, 1, 1), 9.), (2.1, .55, .35, .2, (1, 1, 1), 7.), (-2.1, .58, .3, .16, (1, .96, .9), 7.), (3.14, .4, .6, .06, (1, 1, 1), 2.5),
+           (1.0, .2, .7, .05, (1, .85, .7), .5), (-1.1, .3, .25, .15, (.85, .9, 1), .7), (0., .97, 3.2, .04, (1, 1, 1), 2.5))
+    for k, (ac, ec, aw, ew, col, st) in enumerate(BOX):
+        da = op("ABSOLUTE", op("SUBTRACT", op("WRAP", op("SUBTRACT", az, ac), -math.pi), 0.)) if False else op("ABSOLUTE", op("SINE", op("MULTIPLY", op("SUBTRACT", az, ac), .5)))
+        ma = op("SUBTRACT", 1., op("SMOOTH_MIN", op("DIVIDE", da, math.sin(aw * .5) + 1e-3), 1.)) if False else op("LESS_THAN", da, math.sin(aw * .5))
+        me = op("LESS_THAN", op("ABSOLUTE", op("SUBTRACT", el, ec)), ew)
+        m = op("MULTIPLY", op("MULTIPLY", ma, me), st)
+        cc = N.new("ShaderNodeCombineColor"); cc.inputs[0].default_value, cc.inputs[1].default_value, cc.inputs[2].default_value = col
+        vm = N.new("ShaderNodeVectorMath"); vm.operation = "SCALE"; L.new(cc.outputs[0], vm.inputs[0]); L.new(m, vm.inputs["Scale"])
+        if acc is None: acc = vm.outputs[0]
+        else: ad = N.new("ShaderNodeVectorMath"); ad.operation = "ADD"; L.new(acc, ad.inputs[0]); L.new(vm.outputs[0], ad.inputs[1]); acc = ad.outputs[0]
+    lp = N.new("ShaderNodeLightPath"); cam = N.new("ShaderNodeMix"); cam.data_type = "RGBA"; L.new(lp.outputs["Is Camera Ray"], cam.inputs["Factor"])
+    L.new(acc, cam.inputs[6]); hz = N.new("ShaderNodeValToRGB"); H_ = hz.color_ramp.elements; H_[0].position = 0.; H_[0].color = (.05, .018, .06, 1); H_[1].position = .35; H_[1].color = (.004, .002, .008, 1)
+    L.new(op("ABSOLUTE", el), hz.inputs["Fac"]); L.new(hz.outputs["Color"], cam.inputs[7])   # what the camera sees: a dusky violet horizon fading to black
+    L.new(cam.outputs[2], bg.inputs["Color"]); bg.inputs["Strength"].default_value = 1.
+def hopper(name, s, lv, inset, step, twist, base=-.6, skirt=3):   # one hopper crystal: lv square rims, each a frame `inset` wide, tops stepping down toward the hollow centre;
+    rims = []                                                          # outside, `skirt` wider rims step down too (a hollow ziggurat, like the real thing)
+    L_ = [(s - i * inset, (lv - 1 - i) * step + .12, i) for i in range(lv)] + [(s + (j + 1) * inset * .8, (lv - 1) * step + .12 - (j + 1) * step * 1.4, -1 - j) for j in range(skirt)]
+    for (a, top, i) in L_:
+        ai = max(a - (inset if i >= 0 else inset * .8), .02)
+        if top < .03: continue
+        bm = bmesh.new(); vs = []
+        for z in (base, top):
+            for (h, ) in ((a,), (ai,)):
+                vs.append([bm.verts.new((x * h, y * h, z)) for x, y in ((-1, -1), (1, -1), (1, 1), (-1, 1))])
+        ob_, ib_, ot_, it_ = vs
+        for k in range(4):
+            k2 = (k + 1) % 4
+            bm.faces.new((ob_[k], ob_[k2], ot_[k2], ot_[k]))        # outer wall
+            bm.faces.new((it_[k], it_[k2], ib_[k2], ib_[k]))        # inner wall
+            bm.faces.new((ot_[k], ot_[k2], it_[k2], it_[k]))        # top terrace
+        me = bpy.data.meshes.new(f"{name}{i}"); bm.to_mesh(me); bm.free(); o = bpy.data.objects.new(f"{name}{i}", me); bpy.context.collection.objects.link(o)
+        o.rotation_euler = (0, 0, max(i, 0) * twist)
+        bv = o.modifiers.new("bv", "BEVEL"); bv.width = min(.012, inset * .12); bv.segments = 3; bv.limit_method = "ANGLE"
+        o.data.materials.append(bpy.data.materials["ex_bis"]); rims.append(o)
+    piv = bpy.data.objects.new(name, None); bpy.context.collection.objects.link(piv)
+    for o in rims: o.parent = piv
+    return piv, rims
+def tower(name, W0, lv, h, shrink, w0, wshrink, twist):   # the exit crystal: stacked square frames, each narrower inside and out, so from inside the shaft
+    rims = []                                                  # the steps converge overhead toward a small opening (the dive's mirror image)
+    for k in range(lv):
+        W = W0 - k * shrink; w = max(w0 - k * wshrink, .3); z0, z1 = k * h - (.6 if k == 0 else 0), (k + 1) * h
+        bm = bmesh.new(); V = {}
+        for (zz, hh, key) in ((z0, W, "ob"), (z0, w, "ib"), (z1, W, "ot"), (z1, w, "it")): V[key] = [bm.verts.new((x * hh, y * hh, zz)) for x, y in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+        for q in range(4):
+            q2 = (q + 1) % 4
+            bm.faces.new((V["ob"][q], V["ob"][q2], V["ot"][q2], V["ot"][q])); bm.faces.new((V["it"][q], V["it"][q2], V["ib"][q2], V["ib"][q]))
+            bm.faces.new((V["ot"][q], V["ot"][q2], V["it"][q2], V["it"][q])); bm.faces.new((V["ib"][q], V["ib"][q2], V["ob"][q2], V["ob"][q]))
+        me = bpy.data.meshes.new(f"{name}{k}"); bm.to_mesh(me); bm.free(); o = bpy.data.objects.new(f"{name}{k}", me); bpy.context.collection.objects.link(o)
+        o.rotation_euler = (0, 0, k * twist); bv = o.modifiers.new("bv", "BEVEL"); bv.width = .012; bv.segments = 3; bv.limit_method = "ANGLE"
+        o.data.materials.append(bpy.data.materials["ex_bis"]); rims.append(o)
+    piv = bpy.data.objects.new(name, None); bpy.context.collection.objects.link(piv)
+    for o in rims: o.parent = piv
+    return piv, rims
+def ex_bismuth():   # 36-beat one-shot: orbit in, a slow dive down the hero's stairwell into the molten pool (portal on beat 24), out of another crystal's hole, rising and panning
+    reset(); RL.studio(accent=OR[:3])
+    for o in list(bpy.data.objects): bpy.data.objects.remove(o, do_unlink=True)   # no studio lights or panels: the world is the light
+    bis_world(); bis_mat()
+    sc = bpy.context.scene; sc.cycles.glossy_bounces = 24; sc.cycles.max_bounces = 24   # mirror stairwells bounce light many times
+    drift = bpy.data.objects.new("drift", None); bpy.context.collection.objects.link(drift)
+    bpy.ops.mesh.primitive_plane_add(size=800, location=(0, 0, 0)); pool = active(); pool.name = "pool"; fin(pool, molten_mat(drift), smooth=False)
+    rnd = random.Random(7)
+    hero, HR = hopper("hero", 1.9, 11, .155, .16, .045)
+    exitc, XR = tower("exitc", 2.4, 12, .24, .15, 1.5, .1, .04); exitc.location = (7.5, 6.5, 0); exitc.rotation_euler = (0, 0, .5)
+    crowd = []   # the room: intergrown crystals of all sizes, some tilted, some half sunk; kept clear of the camera lanes
+    spots = [(-3.6, 1.8), (3.4, -1.6), (3.0, 2.9), (5.8, 1.2), (-1.0, 4.6), (1.6, -4.6), (-6.4, 4.2), (10.6, 6.8), (8.2, 10.), (4.6, 9.6),
+             (10.2, 3.2), (6.0, 4.0), (9.8, 9.8), (-4.2, 7.6), (12.5, 1.0), (2.2, 6.4), (-8.4, 1.4), (7.4, 1.6)]
+    for k, (x, y) in enumerate(spots):
+        s = rnd.uniform(.45, 1.35); lv = max(4, int(s / .14)); p, R = hopper(f"c{k}", s, lv, s / lv * .95, rnd.uniform(.09, .16), rnd.choice((-1, 1)) * rnd.uniform(.02, .06))
+        p.location = (x, y, -rnd.uniform(0, .35)); p.rotation_euler = (rnd.uniform(-.35, .35), rnd.uniform(-.35, .35), rnd.uniform(0, 1.6)); crowd.append((p, R, rnd.uniform(0, 1)))
+        if rnd.random() < .45:   # intergrown twin
+            p2, R2 = hopper(f"c{k}t", s * .6, max(3, lv - 3), s * .6 / max(3, lv - 3) * .95, .1, .05); p2.parent = p; p2.location = (s * .7, s * .3, .1); p2.rotation_euler = (.3, -.2, .7); crowd.append((p2, R2, rnd.uniform(0, 1)))
+    # the portal flash: a holo card on the lens that only shows around the dive
+    cam, tgt = camera((0, -6, 3), (0, 0, .4), 24); cam.data.clip_start = .01; cam.data.dof.use_dof = False
+    bpy.ops.mesh.primitive_plane_add(size=.2, location=(0, 0, -.02)); card = active(); card.parent = cam; card.location = (0, 0, -.03)
+    cm = bpy.data.materials.new("portal"); cm.use_nodes = True; N = cm.node_tree.nodes; Lk = cm.node_tree.links; N.clear()
+    o_ = N.new("ShaderNodeOutputMaterial"); em = N.new("ShaderNodeEmission"); em.inputs["Strength"].default_value = 6.; tcc = N.new("ShaderNodeTexCoord")
+    gr = N.new("ShaderNodeTexGradient"); gr.gradient_type = "SPHERICAL"; mpp = N.new("ShaderNodeMapping"); mpp.inputs["Location"].default_value = (.5, .5, 0)
+    Lk.new(tcc.outputs["UV"], gr.inputs["Vector"]); ramp = N.new("ShaderNodeValToRGB"); RE = ramp.color_ramp.elements; RE[0].color = (.4, .1, 1, 1); RE[1].color = (1, .95, .85, 1); r2 = RE.new(.5); r2.color = (1, .4, .1, 1)
+    Lk.new(gr.outputs["Fac"], ramp.inputs["Fac"]); Lk.new(ramp.outputs["Color"], em.inputs["Color"])
+    tr = N.new("ShaderNodeBsdfTransparent"); ms = N.new("ShaderNodeMixShader"); ms.name = "fl"; Lk.new(tr.outputs[0], ms.inputs[1]); Lk.new(em.outputs[0], ms.inputs[2]); Lk.new(ms.outputs[0], o_.inputs[0])
+    card.data.materials.append(cm); FL = ms.inputs[0]
+    # the portals: the molten pool at the bottom of each stairwell glows holo, lighting the steps from below (hero: builds to the dive; exit: fades after)
+    PG = []
+    for (cx_, cy_, hs, rz) in ((0, 0, .2, 0.), (exitc.location.x, exitc.location.y, 1.3, .5)):
+        bpy.ops.mesh.primitive_plane_add(size=2 * hs, location=(cx_, cy_, .004)); dsk = active(); dsk.rotation_euler = (0, 0, rz)
+        dm = bpy.data.materials.new("pglow"); dm.use_nodes = True; N2 = dm.node_tree.nodes; N2.clear(); e2 = N2.new("ShaderNodeEmission"); o2 = N2.new("ShaderNodeOutputMaterial")
+        t2 = N2.new("ShaderNodeTexCoord"); g2 = N2.new("ShaderNodeTexGradient"); g2.gradient_type = "SPHERICAL"; mp2 = N2.new("ShaderNodeMapping"); mp2.inputs["Scale"].default_value = (1 / hs, 1 / hs, 1)
+        dm.node_tree.links.new(t2.outputs["Object"], mp2.inputs["Vector"]); dm.node_tree.links.new(mp2.outputs["Vector"], g2.inputs["Vector"])
+        r3 = N2.new("ShaderNodeValToRGB"); E3 = r3.color_ramp.elements; E3[0].color = (.45, .1, 1., 1); E3[1].color = (1., .9, .75, 1); e3 = E3.new(.45); e3.color = (1., .35, .1, 1)
+        dm.node_tree.links.new(g2.outputs["Fac"], r3.inputs["Fac"]); dm.node_tree.links.new(r3.outputs["Color"], e2.inputs["Color"]); dm.node_tree.links.new(e2.outputs[0], o2.inputs[0])
+        dsk.data.materials.append(dm)
+        lt = bpy.data.lights.new("plight", "POINT"); lt.color = (.75, .45, 1.); lt.shadow_soft_size = .15; lo = bpy.data.objects.new("plight", lt); bpy.context.collection.objects.link(lo); lo.location = (cx_, cy_, .15)
+        PG.append((e2.inputs["Strength"], lt))
+    n = RL.frames(36); EX = exitc.location
+    def sm(x): x = min(1, max(0, x)); return x * x * (3 - 2 * x)
+    def f(fr, b):
+        ph = b % 1; kk = kick(ph)
+        for i, r in enumerate(HR + XR):   # the steps bounce: a kick wave runs down each stairwell, rim by rim
+            j = i if i < len(HR) else i - len(HR); d = j * .06; q = ph - d; r.location = (0, 0, .045 * math.exp(-max(q, 0) * 6) * (q >= 0) + .02 * math.sin(b * .8 + j)); r.keyframe_insert("location", frame=fr)
+        for p, R, o in crowd:
+            for j, r in enumerate(R[:8]): q = ph - j * .05 - o * .3; r.location = (0, 0, .03 * math.exp(-max(q, 0) * 6) * (q >= 0)); r.keyframe_insert("location", frame=fr)
+        drift.location = (b * .05, b * .03, b * .02); drift.keyframe_insert("location", frame=fr)
+        if b < 10:   # slow orbit in, closing on the hero
+            u = sm(b / 10); a = -1.2 + 1.2 * u; rr = 6.2 - 2.4 * u; cam.location = (rr * math.sin(a), -rr * math.cos(a), 2.6 + .5 * u); tgt.location = (0, 0, .3 - .2 * u)
+        elif b < BIS_PORTAL:   # over the lip and straight down the stairwell, slowly turning with the spiral, easing into the pool
+            u = (b - 10) / (BIS_PORTAL - 10); up = sm(min(1, u * 3)); dn = u ** 1.6
+            x0, y0 = 0, -3.8; cx = x0 * (1 - up); cy = y0 * (1 - up); cz = 3.1 + .3 * up - 3.42 * dn
+            cam.location = (cx, cy, cz); rot = u * 2.2; tgt.location = (cx + .25 * math.sin(rot) * (1 - up * .9), cy + .25 * math.cos(rot) * (1 - up * .9) + (1 - up) * 3.8, cz - .6 - 2.4 * up)
+        else:   # out of the other crystal's hole: inside a stepped tower, the steps converge overhead and turn; we rise up through it,
+                # come out of the top opening facing out, the look sinking to the room and panning round it
+            u = (b - BIS_PORTAL) / (36 - BIS_PORTAL); rise = sm(u / .85); th = .6 + 2.4 * u; out = sm((u - .38) / .4)
+            z = .08 + 3.6 * rise; el = math.radians(88 - 100 * out); off = 1.1 * sm((z - 2.95) / .6)
+            cam.location = (EX.x - off * math.cos(th), EX.y - off * math.sin(th), z)
+            look = (math.cos(th) * math.cos(el) * 4, math.sin(th) * math.cos(el) * 4, math.sin(el) * 4)
+            tgt.location = (cam.location.x + look[0], cam.location.y + look[1], cam.location.z + look[2])
+        cam.keyframe_insert("location", frame=fr); tgt.keyframe_insert("location", frame=fr)
+        gh = sm((b - 12) / (BIS_PORTAL - 12)) if b < BIS_PORTAL else 0.; gx_ = math.exp(-(b - BIS_PORTAL) * .35) if b >= BIS_PORTAL else 0.
+        for (sock, lt), g_ in zip(PG, (gh, gx_)):
+            sock.default_value = 7. * g_ * (1 + .3 * kk); sock.keyframe_insert("default_value", frame=fr); lt.energy = 150. * g_ * (1 + .3 * kk); lt.keyframe_insert("energy", frame=fr)
+        fl = math.exp(-((b - BIS_PORTAL) / .55) ** 2); FL.default_value = min(1, fl * 1.4); FL.keyframe_insert("default_value", frame=fr)
+    RL.key_beats(n, f)
+    for o in (cam, tgt):
+        ac_ = o.animation_data.action if o.animation_data else None
+        if ac_ and hasattr(ac_, "fcurves"):
+            for fc in ac_.fcurves:
+                for kp in fc.keyframe_points: kp.interpolation = "LINEAR"
+    render("ex_bismuth", n)
+
+SHOTS = dict(ex_coral=ex_coral, ex_spin=ex_spin, ex_bismuth=ex_bismuth)
 if __name__ == "__main__":
     for s in (args or list(SHOTS)): SHOTS[s]()
