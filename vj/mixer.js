@@ -241,6 +241,9 @@ export function createMixer(E, set, opt = {}) {
       if (set.preDrop && dropSoon && toDrop >= 3 && !vj.nxt && vj.pdKey !== dKey) { vj.pdKey = dKey; const pd = set.preDrop.filter(k => k !== vj.cur && (!gpu.clips[k] || gpu.ok(k)));
         const useIt = pd.length && !vj.pdLast && rnd() < .6; vj.pdLast = useIt;   // never the same trick two drops running
         if (useIt) { vj.forceNext = pick(pd); vj.saveFavs = false; go(t, S, false, "fade", Math.min(1, (toDrop - 2) * 60 / (S.bpm || 120))); vj.lastCut = S.beat; vj.at = S.beat + 16; } }
+      /* set.dropAfter(dropTime) -> [clip, beatsAfter, holdBeats, avoidNext[]]: a feature clip that follows a drop's hero clip, once per drop */
+      if (set.dropAfter && S.drop < 900) { const lT = Math.round((S.tt ?? t) - S.drop), da = set.dropAfter(lT), bA = S.drop * (S.bpm || 120) / 60;
+        if (da && bA >= da[1] && bA < da[1] + 8 && vj.daKey !== lT && !vj.nxt && (!gpu.clips[da[0]] || gpu.ok(da[0]))) { vj.daKey = lT; if (vj.cur !== da[0]) { vj.forceNext = da[0]; go(t, S, false, "iris", .9); } (da[3] || []).forEach(k => vj.recent.includes(k) || vj.recent.push(k)); vj.lastCut = S.beat; vj.at = S.beat + (da[2] || 24); } }   /* da[3]: clips kept out of the very next pick */
       /* set.endWith = [clip, trackSec]: from that playhead time to the end, one clip closes the track (no more cuts) */
       if (set.endWith) { const [ec, es] = set.endWith; if ((S.tt ?? 0) < es) vj.endK = 0; else { vj.at = Math.max(vj.at, S.beat + 1); if (!vj.endK && !vj.nxt && (!gpu.clips[ec] || gpu.ok(ec))) { vj.endK = 1; if (vj.cur !== ec) { vj.forceNext = ec; vj.saveFavs = false; go(t, S, false, "fade", 1.2); } vj.lastCut = S.beat; } } }
       /* set.dropPlan(dropTime) -> [[clip, beatsBefore, fadeSec?], ...]: a scripted run-up into each drop. Inside the widest window no random cuts happen;

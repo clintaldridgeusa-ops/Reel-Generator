@@ -238,5 +238,69 @@ export function GotThatR2(gx) {
     const [fx, fy] = proj(VP, [0, .8, 0]); gx.pass(pGlow, T, { uP: [fx, 1 - fy], uC: [1, .55, .22], uI: .55 + .25 * flick + .4 * P + 1.2 * whoosh }, "add");
   }
 
-  return { progs: [pMesh, pCamp, pNight, pGlow, pPaper, pOver, pCopy], loading, ok: n => n === "hwr3d" ? !!models.hwr : n === "campfire" ? !!models.camp : true, clips: { hwr3d, peek2, campfire } };
+  /* ---------------- smileChip (Clint 12/16: "lay the smiley down on the Heart Machine chip plane") ----------------
+     The six-dot smiley laid flat in his own sky (a thick cream coin, sun rays on the same plane), seen from above on a slow orbit; the parts move like the Heart Machine exploded chip.
+     kick   a few eyes jump off the face on their own springs (harder kicks, higher), with chromatic tracers, and land with a bounce
+     snare  the smile hops   ·   hats  a Y in the orbiting ring hops and a sun ray flashes
+     bass note / every 4th bar  the eyes break formation and circle inside the head like dial hands, the smile turns with them
+     Canvas2D at output res, own perspective projection (no GPU mesh needed). */
+  const SC = mkCv(); let sc = null;
+  const EYES = [[-.25, -.52], [.25, -.52], [-.25, -.27], [.25, -.27], [-.25, -.02], [.25, -.02]], TRC = ["#ff6fae", "#ff9a3c", "#8a6ad8"];
+  function smileChip(T, a) { const { P, hy, now, S, beat } = a, bt = Math.floor(beat), bar = Math.floor(beat / 4);
+    const [W, H] = sizeCv(SC, T), g = SC.g, u = H / 432;
+    if (!sc || sc.v !== a.v) { const R = (n => () => (n = (n * 16807) % 2147483647) / 2147483647)(a.v * 31 + 9);
+      sc = { v: a.v, R, lb: bt, eyes: EYES.map(() => ({ h: 0, v: 0, tr: [] })), sm: { h: 0, v: 0 }, orb: 0, oa: 0, ys: Array.from({ length: 8 }, () => ({ h: 0, v: 0 })), rf: new Array(16).fill(0), spin: R() * 6, lt: now }; }
+    const d = Math.min(.05, Math.max(0, now - sc.lt)); sc.lt = now; if (d === 0) { gx.upload(SC.tex, SC.cv); gx.pass(pCopy, T, { tC: SC.tex }); return; }
+    // --- dynamics
+    if (bt !== sc.lb) { sc.lb = bt; const n = 2 + Math.round(sc.R() * 2 + hy * 1.5), pool = [0, 1, 2, 3, 4, 5].sort(() => sc.R() - .5);
+      for (let k = 0; k < n; k++) sc.eyes[pool[k]].v += (3.0 + sc.R() * 2.8) * (.6 + .7 * hy); }
+    if (S.snare) sc.sm.v += 2.6 + hy;
+    if (S.hat) { const y = sc.ys[(sc.R() * 8) | 0]; y.v += 1.6; sc.rf[(sc.R() * 16) | 0] = 1; }
+    const orbT = (bar % 4 === 2 || (S.noteK === "blah" && (S.note || 0) > .3)) ? 1 : 0; sc.orb += (orbT - sc.orb) * Math.min(1, d * 5); sc.oa += d * (2.4 + 2 * hy) * (.25 + sc.orb);
+    for (const o of [...sc.eyes, sc.sm, ...sc.ys]) { o.v -= (o.h * 28 + 9.8 * 0) * d; o.v *= Math.pow(.25, d); o.h += o.v * d; if (o.h < 0) { o.h = 0; o.v = -o.v * .38; } }
+    sc.rf = sc.rf.map(x => x * Math.pow(.02, d)); sc.spin += d * (.22 + .35 * hy);
+    // --- camera: orbit, pitch breathes, push on the kick
+    const yaw = sc.spin, pit = .98 + Math.sin(now * .4) * .06, cyw = Math.cos(yaw), syw = Math.sin(yaw), cp = Math.cos(pit), sp = Math.sin(pit);
+    const D = 3.5 - P * .1, f = H * 1.05, cx = W / 2, cy = H * .5;
+    const pr = (x, y, z) => { const X = x * cyw - z * syw, Z = x * syw + z * cyw, Y2 = y * cp - Z * sp, Z2 = y * sp + Z * cp, w = f / (D - Z2); return [cx + X * w, cy - Y2 * w, w, Z2]; };
+    const poly = (pts, fill, stroke, lw) => { g.beginPath(); pts.forEach((q, i) => i ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1])); g.closePath(); if (fill) { g.fillStyle = fill; g.fill(); } if (stroke) { g.lineWidth = lw; g.strokeStyle = stroke; g.stroke(); } };
+    const ring = (r, y, n = 72, ox = 0, oz = 0) => Array.from({ length: n }, (_, i) => pr(ox + Math.cos(i / n * 6.2832) * r, y, oz + Math.sin(i / n * 6.2832) * r));
+    // --- sky + plate
+    g.setTransform(1, 0, 0, 1, 0, 0); const sk = g.createLinearGradient(0, 0, 0, H); sk.addColorStop(0, "#5a4a9c"); sk.addColorStop(.55, "#a774b8"); sk.addColorStop(1, "#f08a6a"); g.fillStyle = sk; g.fillRect(0, 0, W, H);
+    // sun rays lying on the same plane round the face (the smiley clip's rays); hats flash one, the kick pushes them out
+    const RC = ["#ff9a3c", "#ff6fae", "#8a6ad8"]; g.lineCap = "round"; g.lineJoin = "round";
+    for (let k = 0; k < 16; k++) { const an = k / 16 * 6.2832 + now * .12, r0 = 1.2 + P * .08, r1 = r0 + .32 + (k % 2) * .14 + sc.rf[k] * .5, p0 = pr(Math.cos(an) * r0, 0, Math.sin(an) * r0), p1 = pr(Math.cos(an) * r1, 0, Math.sin(an) * r1);
+      g.strokeStyle = sc.rf[k] > .05 ? "#fff6dc" : RC[k % 3]; g.lineWidth = (.05 + sc.rf[k] * .05) * p0[2]; g.beginPath(); g.moveTo(p0[0], p0[1]); g.lineTo(p1[0], p1[1]); g.stroke(); }
+    // Y ring: 8 sigils orbit the coin; far ones draw first
+    const ys = sc.ys.map((y, k) => { const an = k / 8 * 6.2832 + now * .55, x = Math.cos(an) * 1.62, z = Math.sin(an) * 1.62, h = .42 + Math.sin(now * 1.7 + k * 1.3) * .1 + y.h * .5; return { p: pr(x, h, z), sh: pr(x, 0, z), k }; });
+    const drawY = (o) => { const p = o.p, s2 = .2 * p[2], lw = Math.max(2, .028 * p[2]); g.fillStyle = "rgba(20,16,24,.16)"; g.beginPath(); g.ellipse(o.sh[0], o.sh[1], s2 * .55, s2 * .55 * cp, 0, 0, 7); g.fill();
+      g.strokeStyle = "#141018"; g.lineWidth = lw; g.beginPath(); g.moveTo(p[0] - s2 * .55, p[1] - s2); g.lineTo(p[0], p[1] - s2 * .25); g.lineTo(p[0] + s2 * .55, p[1] - s2); g.moveTo(p[0], p[1] - s2 * .25); g.lineTo(p[0], p[1] + s2 * .8);
+      g.moveTo(p[0] - s2 * .38, p[1] + s2 * .12); g.lineTo(p[0] + s2 * .38, p[1] + s2 * .12); g.moveTo(p[0] - s2 * .38, p[1] + s2 * .42); g.lineTo(p[0] + s2 * .38, p[1] + s2 * .42); g.stroke(); };
+    ys.filter(o => o.p[3] < 0).forEach(drawY);
+    // the coin: shadow, side band, top face
+    const TH = .16, FR = 1.0; poly(ring(FR * 1.03, 0, 72, .06, .08), "rgba(20,16,24,.25)");
+    const bot = ring(FR, 0), top = ring(FR, TH); poly(bot, "#e7b98f", "#141018", 3.4 * u);
+    for (let i = 0; i < 72; i++) { const j = (i + 1) % 72; if (bot[i][3] > -.2) poly([bot[i], bot[j], top[j], top[i]], "#efc79e"); }
+    poly(top, "#fbf1dc", "#141018", 4 * u); poly(ring(FR * .93, TH, 72), null, "rgba(20,16,24,.18)", 1.5 * u);
+    // smile: an arc that hops on the snare and turns with the orbiting eyes
+    const smA = sc.orb * sc.oa * .5, smH = TH + sc.sm.h * .55, cA = Math.cos(smA), sA = Math.sin(smA);
+    const arc = Array.from({ length: 25 }, (_, i) => { const t = .16 * Math.PI + i / 24 * .68 * Math.PI, x = Math.cos(t) * .5, z = .1 + Math.sin(t) * .36; return [x * cA - z * sA, z * cA + x * sA]; });
+    if (sc.sm.h > .01) { g.strokeStyle = "rgba(20,16,24,.18)"; g.lineWidth = 10 * u; g.beginPath(); arc.forEach((q, i) => { const p = pr(q[0], TH, q[1]); i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1]); }); g.stroke(); }
+    g.strokeStyle = "#141018"; g.lineWidth = .075 * f / D; g.beginPath(); arc.forEach((q, i) => { const p = pr(q[0], smH, q[1]); i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1]); }); g.stroke();
+    // eyes: formation <-> orbit, each on its own spring; tracers trail the motion
+    const eyeP = sc.eyes.map((e, k) => { const [fx, fz] = EYES[k], an = sc.oa + k * 1.0472, ox = Math.cos(an) * .42, oz = -.18 + Math.sin(an) * .42, m = sc.orb;
+      const x = fx + (ox - fx) * m, z = fz + (oz - fz) * m, p = pr(x, TH + e.h, z), s0 = pr(x, TH, z); return { e, p, s0 }; });
+    for (const o of eyeP) { const rr = .11 * o.p[2]; o.e.tr.push([o.p[0], o.p[1], rr]); if (o.e.tr.length > 14) o.e.tr.shift();
+      g.fillStyle = `rgba(20,16,24,${.3 / (1 + o.e.h * 3)})`; g.beginPath(); g.ellipse(o.s0[0], o.s0[1], .09 * o.s0[2] * (1 + o.e.h * .4), .09 * o.s0[2] * cp * (1 + o.e.h * .4), 0, 0, 7); g.fill(); }
+    g.globalCompositeOperation = "multiply";
+    for (const o of eyeP) { const q = o.e.tr; if (q.length < 3) continue; for (let i = 1; i < q.length; i++) { g.strokeStyle = TRC[i % 3]; g.globalAlpha = .5 * i / q.length; g.lineWidth = q[i][2] * 1.3 * i / q.length; g.beginPath(); g.moveTo(q[i - 1][0], q[i - 1][1]); g.lineTo(q[i][0], q[i][1]); g.stroke(); } }   /* streak */
+    for (const o of eyeP) { const n = o.e.tr.length; o.e.tr.forEach((q, i) => { if (i === n - 1) return; const al = (i / n) * .55; g.fillStyle = TRC[i % 3]; g.globalAlpha = al; g.beginPath(); g.arc(q[0], q[1], q[2] * (.55 + .45 * i / n), 0, 7); g.fill(); }); }
+    g.globalAlpha = 1; g.globalCompositeOperation = "source-over";
+    for (const o of eyeP) { const [x, y, w] = o.p, rr = .11 * w; const gr = g.createRadialGradient(x - rr * .35, y - rr * .4, rr * .1, x, y, rr); gr.addColorStop(0, "#5a4a7c"); gr.addColorStop(.6, "#1c1626"); gr.addColorStop(1, "#0c0a10"); g.fillStyle = gr; g.beginPath(); g.arc(x, y, rr, 0, 7); g.fill();
+      g.fillStyle = "rgba(255,255,255,.75)"; g.beginPath(); g.arc(x - rr * .35, y - rr * .38, rr * .2, 0, 7); g.fill(); }
+    ys.filter(o => o.p[3] >= 0).forEach(drawY);
+    gx.upload(SC.tex, SC.cv); gx.pass(pCopy, T, { tC: SC.tex });
+  }
+
+  return { progs: [pMesh, pCamp, pNight, pGlow, pPaper, pOver, pCopy], loading, ok: n => n === "hwr3d" ? !!models.hwr : n === "campfire" ? !!models.camp : true, clips: { hwr3d, peek2, campfire, smileChip } };
 }
