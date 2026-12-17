@@ -400,9 +400,17 @@ def ex_bismuth():   # 36-beat one-shot: orbit in, a slow dive down the hero's st
              (10.2, 3.2), (6.0, 4.0), (9.8, 9.8), (-4.2, 7.6), (12.5, 1.0), (2.2, 6.4), (-8.4, 1.4), (7.4, 1.6)]
     for k, (x, y) in enumerate(spots):
         s = rnd.uniform(.45, 1.35); lv = max(4, int(s / .14)); p, R = hopper(f"c{k}", s, lv, s / lv * .95, rnd.uniform(.09, .16), rnd.choice((-1, 1)) * rnd.uniform(.02, .06))
-        p.location = (x, y, -rnd.uniform(0, .35)); p.rotation_euler = (rnd.uniform(-.35, .35), rnd.uniform(-.35, .35), rnd.uniform(0, 1.6)); crowd.append((p, R, rnd.uniform(0, 1)))
+        p.location = (x, y, -rnd.uniform(0, .35)); p.rotation_euler = (rnd.uniform(-.35, .35), rnd.uniform(-.35, .35), rnd.uniform(0, 1.6)); crowd.append((p, R, rnd.uniform(0, 1), 0))
         if rnd.random() < .45:   # intergrown twin
-            p2, R2 = hopper(f"c{k}t", s * .6, max(3, lv - 3), s * .6 / max(3, lv - 3) * .95, .1, .05); p2.parent = p; p2.location = (s * .7, s * .3, .1); p2.rotation_euler = (.3, -.2, .7); crowd.append((p2, R2, rnd.uniform(0, 1)))
+            p2, R2 = hopper(f"c{k}t", s * .6, max(3, lv - 3), s * .6 / max(3, lv - 3) * .95, .1, .05); p2.parent = p; p2.location = (s * .7, s * .3, .1); p2.rotation_euler = (.3, -.2, .7); crowd.append((p2, R2, rnd.uniform(0, 1), 0))
+    for k in range(9):   # a ring of crystals around the exit tower, born after the portal
+        an = k / 9 * math.tau + rnd.uniform(-.2, .2); rr = rnd.uniform(3.0, 4.6); sz = rnd.uniform(.8, 1.5); lv = max(5, int(sz / .13))
+        p, R = hopper(f"b{k}", sz, lv, sz / lv * .95, rnd.uniform(.1, .17), rnd.choice((-1, 1)) * rnd.uniform(.03, .06))
+        p.location = (exitc.location.x + rr * math.cos(an), exitc.location.y + rr * math.sin(an), -rnd.uniform(0, .2)); p.rotation_euler = (rnd.uniform(-.3, .3), rnd.uniform(-.3, .3), rnd.uniform(0, 1.6))
+        crowd.append((p, R, rnd.uniform(0, 1), 0))
+    ex_ = exitc.location; nearl = sorted([c for c in crowd if c[0].parent is None and (Vector(c[0].location) - ex_).length < 8.5], key=lambda c: (Vector(c[0].location) - ex_).length)
+    rank = {id(c[0]): i + 1 for i, c in enumerate(nearl)}
+    crowd = [(p, R, o, rank.get(id(p if p.parent is None else p.parent), 0)) for (p, R, o, _) in crowd]
     # the portal flash: a holo card on the lens that only shows around the dive
     cam, tgt = camera((0, -6, 3), (0, 0, .4), 24); cam.data.clip_start = .01; cam.data.dof.use_dof = False
     bpy.ops.mesh.primitive_plane_add(size=.2, location=(0, 0, -.02)); card = active(); card.parent = cam; card.location = (0, 0, -.03)
@@ -431,8 +439,13 @@ def ex_bismuth():   # 36-beat one-shot: orbit in, a slow dive down the hero's st
         ph = b % 1; kk = kick(ph)
         for i, r in enumerate(HR + XR):   # the steps bounce: a kick wave runs down each stairwell, rim by rim
             j = i if i < len(HR) else i - len(HR); d = j * .06; q = ph - d; r.location = (0, 0, .045 * math.exp(-max(q, 0) * 6) * (q >= 0) + .02 * math.sin(b * .8 + j)); r.keyframe_insert("location", frame=fr)
-        for p, R, o in crowd:
+        for p, R, o, near in crowd:
             for j, r in enumerate(R[:8]): q = ph - j * .05 - o * .3; r.location = (0, 0, .03 * math.exp(-max(q, 0) * 6) * (q >= 0)); r.keyframe_insert("location", frame=fr)
+            if near:   # Clint 12/17: the room builds itself around us once we come out, a rim per kick, each springing up out of the melt
+                for j, r in enumerate(R):
+                    t0 = BIS_PORTAL + 3 + near * .7 + j * .5; tq = b - t0
+                    g_ = 0. if tq < 0 else 1 - math.exp(-tq * 4.5) * math.cos(tq * 9.)
+                    r.scale = (1, 1, max(.001, g_)); r.keyframe_insert("scale", frame=fr)
         drift.location = (b * .05, b * .03, b * .02); drift.keyframe_insert("location", frame=fr)
         if b < 10:   # slow orbit in, closing on the hero
             u = sm(b / 10); a = -1.2 + 1.2 * u; rr = 6.2 - 2.4 * u; cam.location = (rr * math.sin(a), -rr * math.cos(a), 2.6 + .5 * u); tgt.location = (0, 0, .3 - .2 * u)
@@ -443,7 +456,7 @@ def ex_bismuth():   # 36-beat one-shot: orbit in, a slow dive down the hero's st
         else:   # out of the other crystal's hole: inside a stepped tower, the steps converge overhead and turn; we rise up through it,
                 # come out of the top opening facing out, the look sinking to the room and panning round it
             u = (b - BIS_PORTAL) / (36 - BIS_PORTAL); rise = sm(u / .85); th = .6 + 2.4 * u; out = sm((u - .38) / .4)
-            z = .08 + 3.6 * rise; el = math.radians(88 - 100 * out); off = 1.1 * sm((z - 2.95) / .6)
+            z = .08 + 3.6 * rise; el = math.radians(88 - 114 * out); off = 2.6 * sm((z - 2.95) / .65)
             cam.location = (EX.x - off * math.cos(th), EX.y - off * math.sin(th), z)
             look = (math.cos(th) * math.cos(el) * 4, math.sin(th) * math.cos(el) * 4, math.sin(el) * 4)
             tgt.location = (cam.location.x + look[0], cam.location.y + look[1], cam.location.z + look[2])
