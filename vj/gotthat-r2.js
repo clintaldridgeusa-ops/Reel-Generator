@@ -157,6 +157,7 @@ export function GotThatR2(gx) {
         g.lineWidth = 2 * u; g.beginPath(); g.moveTo(fx - fw * .25, -len * .45 + R * .12 - tap); g.lineTo(fx + fw * .25, -len * .45 + R * .12 - tap); g.stroke(); g.lineWidth = 4 * u * Math.max(.8, h.sc); } } }
   // edge slots: [edge 0 top,1 right,2 bottom,3 left], position along the edge 0..1, scale
   const SLOTS = [[2, .3, 1.2], [0, .72, .9], [1, .35, .75], [3, .62, 1.0], [2, .78, .8], [0, .22, .7], [1, .78, 1.05], [3, .22, .65]];
+  let pkPrimed = false;   /* the first draw ever shows all 8 heads (every hair style, hood, hands) so Canvas2D compiles every path type during the warm-up, not live (3080: 83 ms) */
   function peek2(T, a) { const { P, hy, now, S, beat, phase } = a, dr = S.drop < 900 ? S.drop : 99, bt = Math.floor(beat);
     const [W, H] = sizeCv(PK, T), g = PK.g, u = H / 432;
     if (!ps || ps.v !== a.v) { const R = (n => () => (n = (n * 16807) % 2147483647) / 2147483647)(a.v * 77 + 5); ps = { v: a.v, R, lb: bt, heads: SLOTS.map((sl, k) => ({ sl, out: 0, vel: 0, tgt: k < 2 ? 1 : 0, hair: k === 3 ? 3 : k % 3, sc: sl[2], chomp: 0, blink: 0, lx: 0, ly: 0, tlx: 0, tly: 0, tilt: 0, tapI: k, phase: R() * 6 })) }; }
@@ -166,6 +167,7 @@ export function GotThatR2(gx) {
       if (live.length > want + 1) live[(bt * 3) % live.length].tgt = 0;
       if (bt % 2 === 0) ps.heads.forEach(q => { const look = ps.R(); q.tlx = look < .33 ? -1 : look < .66 ? 1 : 0; q.tly = ps.R() < .3 ? -1 : 0; }); }
     if (scream > 0) ps.heads.forEach(q => q.tgt = 1);
+    if (!pkPrimed) { pkPrimed = true; ps.prime = true; ps.heads.forEach(q => { q.out = 1; q.chomp = 1; }); }
     for (const h of ps.heads) { h.vel += ((h.tgt ? 1 : -.05) - h.out) * .09; h.vel *= .74; h.out += h.vel;   /* spring: pops in with an overshoot */
       h.chomp = Math.max(h.chomp * .82, (S.snareP || 0) * (.7 + .3 * Math.sin(h.phase)), P * .35); h.lx += (h.tlx - h.lx) * .25; h.ly += (h.tly - h.ly) * .25;
       h.blink = ((bt + h.tapI) % 11 === 0 && phase < .2) ? 1 : 0; h.tilt = Math.sin(now * 1.3 + h.phase) * .08 + (S.snareP || 0) * .05 * Math.sin(h.phase * 3); if (S.hat) h.tapI++; }
@@ -186,7 +188,7 @@ export function GotThatR2(gx) {
     g.restore();
     g.lineWidth = 6 * u; g.strokeStyle = INK; g.strokeRect(-fw / 2, -fh / 2, fw, fh);
     for (const h of ps.heads) { const [x, y, r] = place(h); g.save(); g.translate(x, y); g.rotate(r); peekHands(g, u, h, S.hatP || 0, now); g.restore(); }
-    gx.upload(PK.tex, PK.cv); gx.pass(pCopy, T, { tC: PK.tex });
+    gx.upload(PK.tex, PK.cv); gx.pass(pCopy, T, { tC: PK.tex }); if (ps.prime) ps = null;
   }
 
   /* ---------------- campfire (3D, Clint 12/16: "definitely want the campfire upgraded") ----------------
@@ -250,7 +252,7 @@ export function GotThatR2(gx) {
     const [W, H] = sizeCv(SC, T), g = SC.g, u = H / 432;
     if (!sc || sc.v !== a.v) { const R = (n => () => (n = (n * 16807) % 2147483647) / 2147483647)(a.v * 31 + 9);
       sc = { v: a.v, R, lb: bt, eyes: EYES.map(() => ({ h: 0, v: 0, tr: [] })), sm: { h: 0, v: 0 }, orb: 0, oa: 0, ys: Array.from({ length: 8 }, () => ({ h: 0, v: 0 })), rf: new Array(16).fill(0), spin: R() * 6, lt: now }; }
-    const d = Math.min(.05, Math.max(0, now - sc.lt)); sc.lt = now; if (d === 0) { gx.upload(SC.tex, SC.cv); gx.pass(pCopy, T, { tC: SC.tex }); return; }
+    const d = Math.min(.05, Math.max(0, now - sc.lt)); sc.lt = now;   /* first call (d = 0) still draws everything: the mixer warm-up must pay the full first-raster cost (3080: 167 ms hitch at first live use) */
     // --- dynamics
     if (bt !== sc.lb) { sc.lb = bt; const n = 2 + Math.round(sc.R() * 2 + hy * 1.5), pool = [0, 1, 2, 3, 4, 5].sort(() => sc.R() - .5);
       for (let k = 0; k < n; k++) sc.eyes[pool[k]].v += (3.0 + sc.R() * 2.8) * (.6 + .7 * hy); }
