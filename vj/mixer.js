@@ -202,7 +202,7 @@ export function createMixer(E, set, opt = {}) {
     const n = vj.forceNext && vj.forceNext !== vj.cur ? vj.forceNext : choose(hot, S); vj.forceNext = null; vj.nxt = n; vj.plays = vj.plays || {}; vj.plays[n] = (vj.plays[n] || 0) + 1; vj.nv = 1 + (rnd() * 1e6 | 0); vj.t0 = t; vj.kind = kind || window.VJ_TRANS || bagPick(vj.sect); vj.seed = rnd() * 100; if (!engOk(vj.kind)) vj.kind = "flow";
     const XD = (set.durs && set.durs[vj.sect]) || X.dur; vj.dur = window.VJ_DUR || dur || XD[0] + rnd() * (XD[1] - XD[0]);   /* set.durs: per-board [lo, hi] seconds per section (A3: long liquid mixes) */ vj.recent.push(n); if (vj.recent.length > Math.min(set.recentN || 4, names.length - 2)) vj.recent.shift();
     fxRoll(X, n); vj.acc = pick(acc);
-    vj.over = null; if (rnd() < X.over && !busy.includes(n)) { const op = names.filter(k => k !== n && k !== vj.cur && !busy.includes(k) && S.beat >= (minBeat[k] || 0) && (!gpu.clips[k] || gpu.ok(k))), o = op.length ? pick(op) : null; if (o) { vj.over = o; vj.ov = 1 + (rnd() * 1e6 | 0); vj.om = BLENDS.indexOf(pick(set.blends || BLENDS)); vj.overTo = S.beat + 8 + (rnd() * 3 | 0) * 8; } }
+    vj.over = null; vj.overLock = false; if (rnd() < X.over && !busy.includes(n)) { const op = names.filter(k => k !== n && k !== vj.cur && !busy.includes(k) && S.beat >= (minBeat[k] || 0) && (!gpu.clips[k] || gpu.ok(k))), o = op.length ? pick(op) : null; if (o) { vj.over = o; vj.ov = 1 + (rnd() * 1e6 | 0); vj.om = BLENDS.indexOf(pick(set.blends || BLENDS)); vj.overTo = S.beat + 8 + (rnd() * 3 | 0) * 8; } }
   }
   // feedback, mirror and hue get re-rolled on cuts and on phrase lines in between, so long holds still move
   function fxRoll(X, n) { const hot = vj.sect === "peak" || vj.sect === "build"; vj.duo = hot && rnd() < .22 ? .55 + rnd() * .35 : 0; vj.post = hot && !vj.duo && rnd() < .15 ? .6 : 0;
@@ -223,12 +223,13 @@ export function createMixer(E, set, opt = {}) {
       const onFav = dropped && (set.dropStay || set.dropFavs || []).find(k => k === vj.nxt || k === vj.cur);   // a drop clip already up: the drop lands on it, no cut away
       if (onFav) { vj.forceNext = null; hadDrop = true; vj.lastCut = S.beat; vj.sect = "peak"; vj.cur = onFav; if (vj.nxt === onFav) vj.cv = vj.nv; vj.nxt = null; vj.over = null; vj.kal = 0; vj.fb = .5; vj.at = nextAt(S.beat, set.dropHold || 8); flashAt = t; }
       else if (dropped) { hadDrop = true; vj.lastCut = S.beat; vj.sect = "peak"; go(t, S, true, pick(set.dropTrans || ["punch", "glitch", "zoom", "iris"]), .2 + rnd() * .25); vj.fb = .7; vj.at = nextAt(S.beat, set.dropHold || 16); flashAt = t; }   /* set.dropTrans / set.dropHold (beats to the next cut): opt-in, defaults unchanged */
+      if (dropped && set.dropOver) { const d = set.dropOver(Math.round(S.tt ?? t)); if (d) { vj.over = d[0]; vj.ov = 1 + (rnd() * 1e6 | 0); vj.om = BLENDS.indexOf(d[1]); vj.overTo = S.beat + (d[2] || 16); vj.overLock = true; } }   /* set.dropOver(dropTime) -> [clip, blend, beats]: a signature layer combo locked onto that drop */
       // set.follow: a one-shot that leads somewhere (the heart dive ends in the pipe maze) plays out in full, then hands over to its follower
       if (vj.cur !== vj.curK) { vj.curK = vj.cur; vj.curB = S.beat; }
       const fol = set.follow && set.follow[vj.cur];
       if (fol && !vj.nxt) { if (S.beat - vj.curB < fol.after) vj.at = Math.max(vj.at, vj.curB + fol.after + 1);
         else if ((!gpu.clips[fol.next] || gpu.ok(fol.next))) { vj.forceNext = fol.next; go(t, S, false, fol.trans || "fade", fol.dur ?? .35); vj.lastCut = S.beat; vj.at = nextAt(S.beat, fol.hold || 16); } }   /* follow.hold: beats the follower rides (opt-in) */
-      if (vj.over && S.beat >= vj.overTo) vj.over = null;
+      if (vj.over && S.beat >= vj.overTo) { vj.over = null; vj.overLock = false; }
       const dropSoon = (S.nextDrop ?? 999) * (S.bpm || 120) / 60 < 8;   // the drop gets the cut: don't spend one just before it
       const toDrop = (S.nextDrop ?? 999) * (S.bpm || 120) / 60, held = S.beat - (vj.lastCut ?? S.beat);
       // a long hold before a drop still gets one quick cut, as long as it finishes 2 beats before the hit
@@ -240,6 +241,8 @@ export function createMixer(E, set, opt = {}) {
       if (set.preDrop && dropSoon && toDrop >= 3 && !vj.nxt && vj.pdKey !== dKey) { vj.pdKey = dKey; const pd = set.preDrop.filter(k => k !== vj.cur && (!gpu.clips[k] || gpu.ok(k)));
         const useIt = pd.length && !vj.pdLast && rnd() < .6; vj.pdLast = useIt;   // never the same trick two drops running
         if (useIt) { vj.forceNext = pick(pd); vj.saveFavs = false; go(t, S, false, "fade", Math.min(1, (toDrop - 2) * 60 / (S.bpm || 120))); vj.lastCut = S.beat; vj.at = S.beat + 16; } }
+      /* set.endWith = [clip, trackSec]: from that playhead time to the end, one clip closes the track (no more cuts) */
+      if (set.endWith) { const [ec, es] = set.endWith; if ((S.tt ?? 0) < es) vj.endK = 0; else { vj.at = Math.max(vj.at, S.beat + 1); if (!vj.endK && !vj.nxt && (!gpu.clips[ec] || gpu.ok(ec))) { vj.endK = 1; if (vj.cur !== ec) { vj.forceNext = ec; vj.saveFavs = false; go(t, S, false, "fade", 1.2); } vj.lastCut = S.beat; } } }
       /* set.dropPlan(dropTime) -> [[clip, beatsBefore, fadeSec?], ...]: a scripted run-up into each drop. Inside the widest window no random cuts happen;
          each entry cuts in once when the drop is that many beats away (seek-safe: only the tightest open window fires). */
       const pT = Math.round((S.tt ?? t) + (S.nextDrop ?? 999)), plan = set.dropPlan && (S.nextDrop ?? 999) < 900 ? set.dropPlan(pT) : null;   /* S.tt = track playhead (seek-safe); engine t is wall time */
@@ -253,9 +256,10 @@ export function createMixer(E, set, opt = {}) {
       else if (squeeze) { go(t, S, false, null, Math.min(1.2, (toDrop - 2) * 60 / (S.bpm || 120))); vj.lastCut = S.beat; vj.at = S.beat + 16; }
       else if (S.beat >= vj.at && !vj.nxt && !dropSoon) { vj.lastCut = S.beat; go(t, S, vj.sect === "peak" && rnd() < .5); vj.at = nextAt(S.beat, pick((set.gaps && set.gaps[vj.sect]) || X.gaps)); vj.fxAt = nextAt(S.beat, 16); }
       else if (S.beat >= vj.fxAt) { if (rnd() < .5 || held >= 24) fxRoll(X, vj.cur); vj.fxAt = nextAt(S.beat, held >= 24 ? 8 : 16); }
-      if (vj.over) { const a = lumOf(vj.cur, vj.cv), o = lumOf(vj.over, vj.ov); if (a > .55 && o > .55) vj.over = null; }   // two pale layers stacked = mush
+      if (vj.over && !vj.overLock) { const a = lumOf(vj.cur, vj.cv), o = lumOf(vj.over, vj.ov); if (a > .55 && o > .55) vj.over = null; }   // two pale layers stacked = mush
       if (noMirror.includes(vj.cur) || (vj.nxt && noMirror.includes(vj.nxt)) || (vj.over && noMirror.includes(vj.over))) vj.kal = 0;
       if (opt.force && names.includes(opt.force())) { vj.cur = opt.force(); vj.nxt = null; vj.over = null; }
+      { const fo = window.VJ_OVER; if (fo) { if (vj.over !== fo[0]) vj.ov = 7; vj.over = fo[0]; vj.om = BLENDS.indexOf(fo[1]); vj.overTo = S.beat + 99; vj.overLock = true; } }   /* debug: force an overlay [clip, blend] */
       if (vj.over && (clean.includes(vj.cur) || clean.includes(vj.nxt))) vj.over = null;   // HD clips are shown on their own
       if (window.VJ_RAW) { vj.fb = 0; vj.kal = 0; vj.over = null; vj.hue = 0; vj.duo = 0; vj.post = 0; }   // debug: clips as drawn, no mixer FX
       S.sect = vj.sect;   // clips can read the section (hit boards go dark in breaks)
@@ -270,7 +274,7 @@ export function createMixer(E, set, opt = {}) {
       if (vj.over) draw("C", vj.over, vj.ov, P, hy, now, b, S);
       else if (!vj.nxt && ++warmF % 2 === 0) { let wv = 0; const w = names.find(n => { if ((set.noWarm || []).includes(n) || (gpu.clips[n] && !gpu.ok(n))) return false; wv = [1, 2, 5].find(v => !warmed.has(n + "|" + v)) || 0; return wv > 0; }); if (w) { warmed.add(w + "|" + wv); const lg = window.VJ_WARMLOG; if (lg) { gx.gl.finish(); } const t0 = lg ? performance.now() : 0; draw("C", w, wv, P, hy, now, b, S); if (lg) { gx.gl.finish(); console.log("VJ_WARM " + w + "|" + wv + " " + (performance.now() - t0).toFixed(1) + " ms at " + now.toFixed(2)); } } }   /* window.VJ_WARMLOG = 1: time each warm draw (finds which clip pays a first-use cost) */   /* warm-up covers variants too: v 2 = alternate look, v 5 = inverted (its first luma readback stalled ~350 ms on the 3080, A3 12/16) */   /* warm-up: while nothing else is mixing, pre-draw one unseen clip into the idle overlay deck every 3rd frame, so a clip's first cut never hitches (3080: 100-217 ms on first hmMaw / hmOcto) */
       gx.pass(pM, pp.write, { ...c, uRes: [MW, MH], tA: tx.A, tB: vj.nxt ? tx.B : tx.A, tC: tx.C, tPrev: pp.read.tex, tM: vj.nxt && eng[vj.kind] ? engine(t, S) : (black || (black = gx.target(4, 4))), uK: vj.nxt ? k : 0, uKind: TRANS.indexOf(vj.kind), uSeed: vj.seed,
-        uOvA: vj.over ? .45 + .35 * Math.sin(now * .6) : 0, uBlend: vj.om, uFb: vj.fb * (.4 + .6 * hy) * (clean.includes(vj.cur) ? .25 : 1), uFz: vj.fz, uFr: vj.fr, uKal: vj.kal, uAcc: vj.acc });
+        uOvA: vj.over ? (vj.overLock ? .72 : .45 + .35 * Math.sin(now * .6)) : 0, uBlend: vj.om, uFb: vj.fb * (.4 + .6 * hy) * (clean.includes(vj.cur) ? .25 : 1), uFz: vj.fz, uFr: vj.fr, uKal: vj.kal, uAcc: vj.acc });
       if (vj.nxt && vj.kind === "swarm" && pSw && k < 1) { const gl = gx.gl, GW = 192, GH = Math.round(192 * MH / MW); gx.bind(pp.write); gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
         pSw.use({ tA: tx.A, tB: tx.B, uK: k, uSeed: vj.seed, uGrid: [GW, GH], uRes: [MW, MH] }); gl.bindVertexArray(gx.vao); gl.drawArrays(gl.POINTS, 0, GW * GH); gl.disable(gl.BLEND); }
       pp.swap(); if (vj.nxt && k >= 1) { vj.cur = vj.nxt; vj.cv = vj.nv; vj.nxt = null; }
