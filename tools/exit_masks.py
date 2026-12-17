@@ -63,3 +63,34 @@ def outlines(m):
     return out
 json.dump({'soy':outlines(S),'vu':outlines(V)}, open('/home/user/reel-generator/tools/blender/exit_logos.json','w'))
 print('outlines ok')
+# fighi (round 4, Clint: "the dude is low res"): the same figure as a tight, sharp field for the chrome shading. Built from the soft
+# source (upscaled before thresholding, so the edge is smooth), 1024 texels tall over the figure's .62 frame height, +-.02 margin.
+# d = ((R*256+G)/65535)*.16-.08 in frame heights (+ outside); box = figure bbox + margin, centred on the frame.
+soft=np.where(f[...,3]>128, f[...,:3].mean(-1), 0.).astype(np.float32)
+soft=np.where(lab>0, np.where(nd.binary_fill_holes(lab==lab[cy,cx]), soft, 0), 0)
+ys,xs=np.where(soft>128); soft=soft[ys.min()-8:ys.max()+9, xs.min()-8:xs.max()+9]
+fh=(ys.max()-ys.min()+1); M=4; big=np.array(Image.fromarray(soft).resize((soft.shape[1]*M, soft.shape[0]*M), Image.BICUBIC))
+big=nd.gaussian_filter(big, M*.6); Fb=nd.binary_fill_holes(big>128)
+px=.62/(fh*M)                                   # frame heights per big pixel
+db=nd.gaussian_filter(sdf(Fb,1), M*.5)*px
+mh=.02; HH=1024; hb=.62+2*mh; sc=HH/hb          # texels per frame height
+cyb,cxb=(np.array(np.where(Fb)).min(1)+np.array(np.where(Fb)).max(1))/2
+WW=int(round((Fb.shape[1]*px+0)*sc*0+ (np.where(Fb)[1].max()-np.where(Fb)[1].min())*px*sc + 2*mh*sc)); WW+=WW%2
+yy,xx=np.mgrid[0:HH,0:WW]; fy=cyb+((yy+.5)/sc-hb/2)/px; fx=cxb+((xx+.5)/sc-WW/sc/2)/px
+dh=nd.map_coordinates(db,[fy,fx],order=1,mode='nearest')
+e=(np.clip((dh+.08)/.16,0,1)*65535).astype(np.uint32)
+Image.fromarray(np.dstack([e>>8,e&255,np.zeros_like(e),np.full_like(e,255)]).astype(np.uint8),'RGBA').save('/tmp/masks/fighi.png')
+print('fighi', WW, HH, 'box w (frame h)', WW/sc, 'h', hb)
+js=open('/home/user/reel-generator/assets/img/exit-masks.js').read().rstrip().rstrip(';')
+import re
+obj=json.loads(js.split('export const MASKS = ',1)[1]); obj['fighi']=url(Image.open('/tmp/masks/fighi.png')); obj['fighiBox']=[WW/sc, hb]
+open('/home/user/reel-generator/assets/img/exit-masks.js','w').write(js.split('export const MASKS = ',1)[0]+'// fighi: sharp figure field, box fighiBox=[w,h] frame heights centred, d=((R*256+G)/65535)*.16-.08.\nexport const MASKS = '+json.dumps(obj)+';\n')
+print('fighi ok')
+# fighgt: a smooth inflated height for the chrome figure (same box as fighi). Normals from the raw distance field ridge-crease
+# along each limb's centre line; a blurred pillow height gives clean tube-like chrome. h in 0..1, 16 bits in R/G.
+ins=np.clip(-dh/.03,0,1); hg=np.sqrt(ins); hg=nd.gaussian_filter(hg,10)*(dh<.004); hg=hg/hg.max()
+e=(np.clip(hg,0,1)*65535).astype(np.uint32)
+Image.fromarray(np.dstack([e>>8,e&255,np.zeros_like(e),np.full_like(e,255)]).astype(np.uint8),'RGBA').save('/tmp/masks/fighgt.png')
+js=open('/home/user/reel-generator/assets/img/exit-masks.js').read()
+head,body=js.split('export const MASKS = ',1); obj=json.loads(body.rstrip().rstrip(';')); obj['fighgt']=url(Image.open('/tmp/masks/fighgt.png'))
+open('/home/user/reel-generator/assets/img/exit-masks.js','w').write(head+'// fighgt: smooth pillow height for the chrome figure, same box as fighi, h=(R*256+G)/65535.\nexport const MASKS = '+json.dumps(obj)+';\n'); print('fighgt ok')

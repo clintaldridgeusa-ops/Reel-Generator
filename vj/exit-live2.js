@@ -46,33 +46,62 @@ void main(){ vec2 p=UV(); float px=1./uRes.y, e=1.5*px;
     col=mix(col,pow(clamp(c,0.,1.),vec3(1./2.2))*1.,m); }
   o=vec4(col,1.); }`;
 
-const RINGS = `uniform sampler2D tS; uniform float uPh, uW, uT, uFl, uHi, uYel, uK, uBurst, uSc;
-float sd(vec2 p){   /* the figure's signed distance, decoded from 16 bits with a manual bilinear (byte pairs can't be filtered) */
+const RINGS = `uniform sampler2D tS, tH, tG; uniform vec2 uHB; uniform float uPh, uW, uT, uFl, uYel, uBurst, uSc, uBass, uSn, uSnB, uSpin;
+uniform vec4 uKw;   /* ages (s) of the last four kick shockwaves; <0 = none */
+float dec(vec4 t, float lo, float span){ return (t.r*255.*256.+t.g*255.)/65535.*span+lo; }
+float sdFrame(vec2 p){   /* whole-frame field (rings), 16 bits with a manual bilinear */
   vec2 ts=vec2(textureSize(tS,0)); vec2 q=(p/uSc)*vec2(ts.y/ts.x,1.)+.5; q=q*ts-.5; vec2 i=floor(q), f=fract(q);
-  float v[4]; for(int k=0;k<4;k++){ ivec2 c=clamp(ivec2(i)+ivec2(k&1,k>>1),ivec2(0),ivec2(ts)-1); vec4 t=texelFetch(tS,c,0); v[k]=(t.r*255.*256.+t.g*255.)/65535.*1.75-.25; }
+  float v[4]; for(int k=0;k<4;k++){ ivec2 c=clamp(ivec2(i)+ivec2(k&1,k>>1),ivec2(0),ivec2(ts)-1); v[k]=dec(texelFetch(tS,c,0),-.25,1.75); }
   float d=mix(mix(v[0],v[1],f.x),mix(v[2],v[3],f.x),f.y);
-  vec2 o=abs(q/ts-.5)-.5; if(max(o.x,o.y)>0.) d+=length(max(o,0.))*uSc;   /* past the field's edge: keep growing */
-  return d*uSc; }
-vec3 env(vec3 r){ vec3 c=vec3(.01);
-  c+=softbox(r,normalize(vec3(-.4,.5,1.)),vec2(.2,.7),vec3(3.,2.9,2.7)); c+=softbox(r,normalize(vec3(.6,-.1,1.)),vec2(.14,.5),vec3(2.4,.7,.5));
-  c+=vec3(2.,1.9,1.8)*smoothstep(.12,0.,abs(r.z-.1)); c+=mix(vec3(.05,.05,.06),vec3(.75,.78,.85),smoothstep(-.3,.6,r.y-r.x*.3))*smoothstep(0.,1.,r.z)*(.6+.4*sin(r.x*9.+r.y*4.)); return c; }
-void main(){ vec2 p=UV(); float d=sd(p), px=1./uRes.y;
-  /* rings: born on the outline, flowing off it; width breathes with the bass, a burst packs thin fast rings in */
-  float w=uW*(1.+.6*smoothstep(0.,.6,d)), x=(d-uPh)/w;   /* rings widen a little as they travel */
-  float s=abs(fract(x*.5)-.5)*2., aa=fwidth(s)*.75; float band=smoothstep(.5-aa,.5+aa,s);   /* two-tone, box-filtered */
-  vec3 wht=vec3(.95,.92,.86), acc=mix(vec3(.88,.07,.06),vec3(1.,.8,.05),uYel);
-  vec3 col=mix(acc,wht,band);
-  col*=1.-.07*vnoise(p*260.);                                   /* a touch of print grain */
+  vec2 o=abs(q/ts-.5)-.5; if(max(o.x,o.y)>0.) d+=length(max(o,0.))*uSc; return d*uSc; }
+float sdHi(vec2 p){      /* tight sharp field of the figure (1024 texels tall) */
+  vec2 ts=vec2(textureSize(tH,0)); vec2 q=(p/uSc)/uHB+.5; q=q*ts-.5; vec2 i=floor(q), f=fract(q);
+  float v[4]; for(int k=0;k<4;k++){ ivec2 c=clamp(ivec2(i)+ivec2(k&1,k>>1),ivec2(0),ivec2(ts)-1); v[k]=dec(texelFetch(tH,c,0),-.08,.16); }
+  return mix(mix(v[0],v[1],f.x),mix(v[2],v[3],f.x),f.y)*uSc; }
+float hgt(vec2 p){      /* smooth pillow height of the figure (same box as tH) */
+  vec2 ts=vec2(textureSize(tG,0)); vec2 q=(p/uSc)/uHB+.5; if(q.x<0.||q.y<0.||q.x>1.||q.y>1.) return 0.; q=q*ts-.5; vec2 i=floor(q), f=fract(q);
+  float v[4]; for(int k=0;k<4;k++){ ivec2 c=clamp(ivec2(i)+ivec2(k&1,k>>1),ivec2(0),ivec2(ts)-1); v[k]=dec(texelFetch(tG,c,0),0.,1.); }
+  return mix(mix(v[0],v[1],f.x),mix(v[2],v[3],f.x),f.y); }
+float sd(vec2 p){ float a=sdFrame(p); vec2 b=abs(p/uSc)-uHB*.5; if(max(b.x,b.y)>0.) return a; float h=sdHi(p); return mix(a,h,smoothstep(.015,.004,h)); }   /* sharp field only near the outline, so no seam */
+vec3 env(vec3 r){   /* studio: two big softboxes, a hard top strip, a horizon line, red bounce from the rings */
+  vec3 c=vec3(.015);
+  c+=softbox(r,normalize(vec3(-.55,.45,1.)),vec2(.22,.8),vec3(3.2,3.1,3.));
+  c+=softbox(r,normalize(vec3(.65,.1,1.)),vec2(.12,.6),vec3(2.6,2.5,2.4));
+  c+=vec3(2.4)*smoothstep(.04,0.,abs(r.y-.62))*smoothstep(.2,.6,r.z);
+  c+=mix(vec3(.02,.02,.03),vec3(.85,.87,.92),smoothstep(-.06,.06,r.y+.18*r.x))*smoothstep(-.2,.8,r.z)*mix(.35,1.,smoothstep(-.1,.6,r.y));   /* hard horizon: dark floor, bright sky */
+  c+=vec3(2.2,2.15,2.1)*smoothstep(.1,.02,abs(r.x*.55+r.y-.28))*smoothstep(.3,.8,r.z);                                                   /* a diagonal strip light sweeps the flats */
+  c+=uRing*.18*smoothstep(.3,-.2,r.z);
+  return c; }
+`.replace('uRing', 'mix(vec3(.9,.06,.05),vec3(1.,.8,.04),uYel)');
+const RINGS_MAIN = `
+void main(){ vec2 p=UV(); float px=1./uRes.y;
+  float d=sd(p);
+  /* bass: the rings bend like a cone breathing (grows with distance, the figure itself stays put) */
+  float an=atan(p.y,p.x); float dd=d+uBass*.016*smoothstep(.0,.35,d)*(sin(an*3.+uT*1.3)+.6*sin(an*5.-uT*1.9));
+  /* kicks: each launches a fat shockwave off the outline that shoves the rings outward as it travels */
+  float sh=0., glow=0.;
+  for(int i=0;i<4;i++){ float ag=uKw[i]; if(ag<0.) continue; float r=ag*.62, wv=.028+ag*.03, fade=exp(-ag*1.1);
+    float g=exp(-pow((dd-r)/wv,2.)); sh+=g*.05*fade; glow+=g*fade; }
+  float w=uW*(1.+.5*smoothstep(0.,.6,dd)), x=(dd-uPh-sh)/w;
+  float s=abs(fract(x*.5)-.5)*2., aa=fwidth(x)*.5+.002; float band=smoothstep(.5-aa,.5+aa,s);
+  vec3 wht=vec3(.96,.93,.87), acc=mix(vec3(.9,.06,.05),vec3(1.,.8,.04),uYel);
+  /* snare: one ring band flips colours for a moment */
+  float bi=floor(x*.5); float fl=uSn*step(abs(bi-uSnB),.5);
+  vec3 col=mix(acc,wht,abs(band-fl));
+  col=mix(col,col*1.25+vec3(.08,.03,.02),sat(glow)*.5);                   /* the shockwave front glows */
   col=mix(col,vec3(1.),uFl*.25);
-  /* the figure: chrome, with a thin black keyline */
-  float m=smoothstep(px,-px,d);
-  if(d<.01){ float e=1.5*px; float hx=sd(p+vec2(e,0.))-sd(p-vec2(e,0.)), hy=sd(p+vec2(0.,e))-sd(p-vec2(0.,e));
-    float hh=sat(-d/.035); vec2 g=vec2(hx,hy)/(2.*e); vec3 n=normalize(vec3(g*(1.-hh)*1.4,1.)); vec3 R=reflect(vec3(0.,0.,-1.),n);
-    vec3 c=env(R); c+=vec3(1.,.97,.92)*step(.9965-.006*uHi,h21(floor(p*220.)+floor(uT*12.)))*uHi*3.;
-    c=c*(1.+c/6.)/(1.+c); c=pow(clamp(c,0.,1.),vec3(1./2.2));
-    col=mix(col,vec3(.03),smoothstep(.012+px,.012,abs(d+.0)) );
+  /* the figure: clean chrome pillow, black keyline, no sparkle */
+  float m=smoothstep(px*.8,-px*.8,d), k=smoothstep(.0105+px,.0105,abs(d+.0015));
+  col=mix(col,vec3(.02),k*(1.-m));
+  if(d<.002){ float e=px*1.5;
+    float hx=hgt(p+vec2(e,0.))-hgt(p-vec2(e,0.)), hy=hgt(p+vec2(0.,e))-hgt(p-vec2(0.,e));
+    vec3 n=normalize(vec3(-vec2(hx,hy)/(2.*e)*.022,1.));
+    float ca=cos(uSpin), sa=sin(uSpin); n.xz=mat2(ca,-sa,sa,ca)*n.xz;   /* the studio swings a little on the beat */
+    vec3 R=reflect(vec3(0.,0.,-1.),n); vec3 c=env(R);
+    c=c*(1.+c/8.)/(1.+c); c=pow(clamp(c,0.,1.),vec3(1./2.2));
     col=mix(col,c,m); }
   o=vec4(col,1.); }`;
+const RINGS2 = RINGS + RINGS_MAIN;
 
 
 /* exFlourish: Clint's 70s flourish (refs/flourish_target.png), drawn live so it can roam and its arms can reach and curl.
@@ -167,12 +196,12 @@ const LAY = [[[-.58, .1, .78, -.02], [.74, -.2, .7, .03], [.1, -.36, .72, 0], [.
 
 export function ExitLive2(gx) {
   const pD = gx.program(build(DROPS, ["hash", "noise", "light"]), "exDrops");
-  const pR = gx.program(build(RINGS, ["hash", "noise", "light"]), "exSpiral");
+  const pR = gx.program(build(RINGS2, ["hash", "noise", "light"]), "exSpiral");
   const pF = gx.program(build(FLOWER, []), "exFlourish");
   const pC = gx.program(build(COLL, ["hash", "noise", "sdf"]), "exStickers");
   const progs = [pD, pR, pF, pC];
   const spr = (x, v, tgt, f, z, dt) => { const w = 6.283 * f; v += (-w * w * (x - tgt) - 2 * z * w * v) * dt; return [x + v * dt, v]; };
-  const IM = {}; let loaded = 0; for (const k of Object.keys(MASKS)) { const im = new Image(); im.onload = () => { loaded++; }; im.src = MASKS[k]; IM[k] = im; }
+  const IM = {}; let loaded = 0; for (const k of Object.keys(MASKS).filter(k => typeof MASKS[k] === "string")) { const im = new Image(); im.onload = () => { loaded++; }; im.src = MASKS[k]; IM[k] = im; }
   const tex = {}; const T = k => { if (!tex[k] && IM[k].complete && IM[k].naturalWidth) tex[k] = gx.texture(IM[k]); return tex[k]; };
   /* letter targets: points inside each logo, read once from the field */
   let PTS = null; const pts = () => { if (PTS) return PTS; const im = IM.logos; if (!im.complete || !im.naturalWidth) return null;
@@ -236,17 +265,21 @@ export function ExitLive2(gx) {
       dr.fl *= Math.exp(-dt * 4); dr.hi += ((S.high || 0) * (.5 + hy) + (S.hatP || 0) * .7 - dr.hi) * Math.min(1, dt * 12);
       const D = []; for (const q of dr.d) D.push(q.x, q.y, q.r0 * (1 + .25 * q.pu + .25 * bass) * Math.max(.04, 1 - Math.max(0, Math.min(1, (asm - .2) / .7))), 0);
       gx.pass(pD, Tg, { uRes: [Tg.w, Tg.h], uD: D, tL: tex.logos, uAsm: asm, uLogo: dr.logo, uLP: [0, 0, LW], uHi: dr.hi, uFl: dr.fl, uDark: a.v % 2, uT: t }); },
-    exSpiral(Tg, a) { const S = a.S, t = a.now, hy = a.hy; if (!T("figsdf")) return;
-      if (!rg || rg.v !== a.v) rg = { v: a.v, lt: t, lb: Math.floor(S.beat), ld: S.drop, ph: 0, sp: 0, spv: 0, w: .045, wv: 0, fl: 0, bu: 0 };
+    exSpiral(Tg, a) { const S = a.S, t = a.now, hy = a.hy; if (!T("figsdf") || !T("fighi") || !T("fighgt")) return;
+      if (!rg || rg.v !== a.v) rg = { v: a.v, lt: t, lb: Math.floor(S.beat), ld: S.drop, ph: 0, sp: 0, spv: 0, w: .045, wv: 0, fl: 0, bu: 0, kw: [-1, -1, -1, -1], sn: 0, snB: 0, ls: 0, rot: 0, rotv: 0, bs: 0 };
       const dt = Math.min(1 / 20, Math.max(1 / 240, t - rg.lt)); rg.lt = t; const bt = Math.floor(S.beat);
-      if (bt !== rg.lb) { rg.lb = bt; rg.spv += 1.2 + 1.4 * hy; }
+      for (let i = 0; i < 4; i++) if (rg.kw[i] >= 0) { rg.kw[i] += dt; if (rg.kw[i] > 3) rg.kw[i] = -1; }
+      if (bt !== rg.lb) { rg.lb = bt; rg.spv += .8 + 1.2 * hy; rg.kw.pop(); rg.kw.unshift(0); rg.rotv += (bt % 2 ? 1 : -1) * (.6 + hy); }   /* kick: a shockwave leaves the outline */
+      if (S.snare && !rg.ls) { rg.sn = 1; rg.snB = Math.floor(((.18 + Math.random() * .2) - rg.ph) / (2 * rg.w)); } rg.ls = S.snare ? 1 : 0;
       if (S.drop < rg.ld - .5) { rg.spv += 6; rg.fl = 1; rg.bu = 1; } rg.ld = S.drop;
-      [rg.sp, rg.spv] = spr(rg.sp, rg.spv, 0, .9, .5, dt);
-      rg.ph += dt * (.07 + .05 * hy + .12 * Math.max(0, rg.sp));            /* rings flow off the figure */
-      [rg.w, rg.wv] = spr(rg.w, rg.wv, .042 * (1 + .25 * (S.bass || 0)) * (1 - .45 * rg.bu), 1.4, .5, dt);
-      rg.fl *= Math.exp(-dt * 5); rg.bu *= Math.exp(-dt * .8);
-      gx.pass(pR, Tg, { uRes: [Tg.w, Tg.h], tS: tex.figsdf, uPh: rg.ph, uW: rg.w, uT: t, uFl: rg.fl, uHi: S.high || 0, uYel: a.v % 2, uK: 0, uBurst: rg.bu, uSc: 1 }); },
+      const build = S.sect === "build" ? 1 : 0, pre = S.drop > 0 && S.drop < 99 ? 0 : 0;
+      [rg.sp, rg.spv] = spr(rg.sp, rg.spv, 0, .9, .5, dt); [rg.rot, rg.rotv] = spr(rg.rot, rg.rotv, 0, 1.1, .45, dt);
+      rg.ph += dt * (.07 + .05 * hy + .1 * build + .12 * Math.max(0, rg.sp));            /* rings flow off the figure; builds run faster */
+      [rg.w, rg.wv] = spr(rg.w, rg.wv, .042 * (1 - .22 * build) * (1 - .45 * rg.bu), 1.4, .5, dt);   /* builds pack the rings tighter */
+      rg.bs += ((S.bass || 0) - rg.bs) * Math.min(1, dt * 10);
+      rg.fl *= Math.exp(-dt * 5); rg.bu *= Math.exp(-dt * .8); rg.sn *= Math.exp(-dt * 7);
+      gx.pass(pR, Tg, { uRes: [Tg.w, Tg.h], tS: tex.figsdf, tH: tex.fighi, tG: tex.fighgt, uHB: MASKS.fighiBox, uPh: rg.ph, uW: rg.w, uT: t, uFl: rg.fl, uYel: a.v % 2, uBurst: rg.bu, uSc: 1, uBass: rg.bs, uKw: rg.kw, uSn: rg.sn, uSnB: rg.snB, uSpin: rg.rot * .25 }); },
   };
-  const ok = n => progs.every(p => p.done && p.ok) && loaded >= 2;
+  const ok = n => progs.every(p => p.done && p.ok) && loaded >= 4;
   return { progs, ok, clips, logoTex: () => T("logos") };
 }
