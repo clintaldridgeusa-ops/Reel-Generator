@@ -1,34 +1,34 @@
-// Break of Dawn: the pointing-hand cursor scenes rebuilt "HD low-def" (Clint 12/18): the chunky 16x16 pixel glyph kept as is,
+// Break of Dawn: the pointing-hand cursor scenes rebuilt "HD low-def" (Clint 12/18): his own chunky pixel icons (tools/bd_icons.py) as fields,
 // drawn on the GPU at output resolution with razor edges (sharp-bilinear sampling: every pixel block anti-aliased, nothing blurred),
 // no scanlines, grain or trail smear. Own code.
-//   bdHands   rings of hands orbiting, alternate rings opposite ways; every hand also spins on its own axis (alternating per ring);
+//   bdHands   rings of hands orbiting, alternate rings opposite ways and alternate icon (pointer / horns); every hand also spins on its own axis (alternating per ring);
 //             all solid, no fade; the big centre hand snaps a quarter turn per beat on a spring; on a pull every hand turns to point
 //             at the centre and gets sucked in. Also drawn onto the cabinet's monitor (vj/breakofdawn-cab.js).
 //   bdCursor  hands snaking down the screen dragging an HD motion-blur streak (the hand itself stays hard-edged); an old-OS window
 //             slides side to side every 16 beats, its giant hand taps the kick and throws click arcs.
 import { build } from "../glsl/chunks.js";
 import { BD_PULLS } from "./breakofdawn-live.js";
+import { BD_ICONS } from "../assets/img/bd-icons.js";   // Clint's own pixel icons (12/18): 0 pointer, 1 horns, 2 horns on base, 3 window with star flower
 
-const HAND = [".....oo.........", "....o##o........", "....o##o........", "....o##o........", "....o##ooo......", "....o##o##ooo...", ".oo.o##o##o##oo.", "o##oo##o##o##o#o",
-  "o###o##########o", ".o#############o", "..o############o", "..o###########o.", "...o##########o.", "...o#########o..", "....o########o..", "....oooooooooo.."];
 const DW = 480, DH = 216;   // design space of the game clips; fitted to the output, centred
 
-// instanced sprites: per sprite 2 texels of tD: (x, y, size, rot) (alpha, kind, -, -); kind 0 = solid hand, 1 = tracer (outline only), 2 = motion-blur sample (fill only)
+// instanced sprites: per sprite 2 texels of tD: (x, y, size, rot) (alpha, kind, icon, -); kind 0 = solid hand, 1 = tracer (outline only), 2 = motion-blur sample (fill only)
 const SVS = `#version 300 es
-uniform sampler2D tD; uniform vec2 uRes; out vec2 vUv; out float vA, vK;
+uniform sampler2D tD; uniform vec2 uRes; out vec2 vUv; out float vA, vK, vI;
 void main(){ int i=gl_VertexID/6, c=gl_VertexID%6; vec2 q=vec2(c==1||c==4||c==5?1.:0., c==2||c==3||c==5?1.:0.);
   vec4 a=texelFetch(tD,ivec2(i,0),0), b=texelFetch(tD,ivec2(i,1),0);
   vec2 l=(q-.5)*a.z; float cs=cos(a.w), sn=sin(a.w); vec2 p=a.xy+vec2(l.x*cs-l.y*sn, l.x*sn+l.y*cs);   // design px, y down; rot clockwise
   float s=min(uRes.x/${DW}.,uRes.y/${DH}.); vec2 o=(uRes-vec2(${DW}.,${DH}.)*s)*.5; vec2 px=o+p*s;
-  gl_Position=vec4(px.x/uRes.x*2.-1., 1.-px.y/uRes.y*2., 0., 1.); vUv=q; vA=b.x; vK=b.y; }`;
+  gl_Position=vec4(px.x/uRes.x*2.-1., 1.-px.y/uRes.y*2., 0., 1.); vUv=q; vA=b.x; vK=b.y; vI=b.z; }`;
 const SFS = `#version 300 es
-precision highp float; uniform sampler2D tH; in vec2 vUv; in float vA, vK; out vec4 o;
-void main(){ vec2 p=vUv*16.;   /* vUv.y = 0 at the top (design y runs down) */ vec2 w=max(fwidth(p),vec2(1e-4));
-  vec2 q=floor(p)+.5+clamp((fract(p)-.5)/w,-.5,.5);            // sharp bilinear: hard pixel blocks, one AA pixel at each block edge
-  vec4 t=texture(tH,q/16.); float fill=t.r, line=t.g;
-  if(vK<.5){ float a=max(fill,line); o=vec4(vec3(fill)*a*vA,a*vA); }                  // solid: white body, black pixel outline
+#define sat(x) clamp(x,0.,1.)
+precision highp float; uniform sampler2D tH; in vec2 vUv; in float vA, vK, vI; out vec4 o;
+float cov(float f){ return sat((f-.5)/max(fwidth(f),1e-4)+.5); }       // field edge at .5, one AA pixel at output res: razor sharp at any size
+void main(){ vec4 t=texture(tH,vec2((vI+vUv.x)/${BD_ICONS.cells.length}.,vUv.y));   /* vUv.y = 0 at the top (design y runs down) */
+  float aS=cov(t.r), aF=min(cov(t.g),aS), line=max(aS-aF,0.);
+  if(vK<.5){ o=vec4(vec3(aF),aS)*vA; }                                             // solid: white body, his black pixel outline
   else if(vK<1.5){ float a=line*vA; o=vec4(vec3(.92,.94,1.)*a,a); }               // tracer: the outline alone, in light
-  else { float a=max(fill,line*.6)*vA; o=vec4(vec3(.95)*a,a); } }`;               // blur sample: the body in light, no black outline
+  else { float a=max(aF,line*.6)*vA; o=vec4(vec3(.95)*a,a); } }`;               // blur sample: the body in light, no black outline
 
 // window chrome + click arcs (design-space SDF, AA at output res)
 const WIN = build(`uniform vec4 uWin; uniform vec3 uArc; uniform float uS;
@@ -51,9 +51,12 @@ export function BreakOfDawnIcons(gx) {
   const gl = gx.gl, pS = gx.program(SFS, "bdSprite", SVS), pW = gx.program(WIN, "bdWin"), progs = [pS, pW], MAX = 512;
   const mk = (w, h, ifmt, fmt, type, data, filt) => { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, ifmt, w, h, 0, fmt, type, data);
     for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, filt], [gl.TEXTURE_MAG_FILTER, filt], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v); return t; };
-  const hb = new Uint8Array(16 * 16 * 4); HAND.forEach((row, y) => [...row].forEach((ch, x) => { const i = (y * 16 + x) * 4; hb[i] = ch === "#" ? 255 : 0; hb[i + 1] = ch === "o" ? 255 : 0; hb[i + 3] = 255; }));
-  const tH = mk(16, 16, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, hb, gl.LINEAR), buf = new Float32Array(MAX * 2 * 4), tD = mk(MAX, 2, gl.RGBA32F, gl.RGBA, gl.FLOAT, buf, gl.NEAREST);
-  let n = 0; const add = (x, y, s, r, a = 1, k = 0) => { if (n >= MAX) return; buf.set([x, y, s, r], n * 4); buf.set([a, k, 0, 0], (MAX + n) * 4); n++; };
+  const tH = mk(1, 1, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4), gl.LINEAR); let iconsIn = false;
+  { const im = new Image(); im.onload = () => { gl.bindTexture(gl.TEXTURE_2D, tH); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, im); gl.generateMipmap(gl.TEXTURE_2D);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); iconsIn = true; }; im.src = BD_ICONS.atlas; }
+  const buf = new Float32Array(MAX * 2 * 4), tD = mk(MAX, 2, gl.RGBA32F, gl.RGBA, gl.FLOAT, buf, gl.NEAREST);
+  let n = 0; const add = (x, y, s, r, a = 1, k = 0, ic = 0) => { if (n >= MAX) return; buf.set([x, y, s, r], n * 4); buf.set([a, k, ic, 0], (MAX + n) * 4); n++; };
   // gx.draw's "alpha" blend is straight alpha; our sprites are premultiplied, so set the blend ourselves around the draw
   const drawP = T => { if (!n) return; gl.bindTexture(gl.TEXTURE_2D, tD); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, MAX, 2, gl.RGBA, gl.FLOAT, buf);
     const u = { tD, tH }; gx.bind(T); gl.bindVertexArray(gx.emptyVao); gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
@@ -67,7 +70,7 @@ export function BreakOfDawnIcons(gx) {
       const orb = now * (.7 - k * .08) * dir * spin + (k % 2 ? beats * .05 : 0), self = -dir * now * (1.4 + k * .12) * spin;   // the next ring the other way, on its own axis too
       for (let j = 0; j < cnt; j++) { const a = orb + j / cnt * 6.2832 - pull * 2.2 * dir * (1 - k * .1), x = cx + Math.cos(a) * R * 1.35, y = cy + Math.sin(a) * R;
         const inward = Math.atan2(cx - x, -(cy - y)), r = self + j * .7;
-        add(x, y, sz, r + (inward - r) * Math.min(1, pull * 1.6)); } }
+        add(x, y, sz, r + (inward - r) * Math.min(1, pull * 1.6), 1, 0, k % 2); } }   // rings alternate pointer / horns (Clint 12/18)
     const q = Math.floor(beats) % 4, ph = beats - Math.floor(beats), turn = (q - 1 + sp(ph / .45)) * Math.PI / 2;   // the centre hand: a quarter turn per beat, spring snap
     add(cx, cy, (64 + P * 16) * (1 - .6 * pull), turn);
     drawP(T); }
@@ -91,5 +94,5 @@ export function BreakOfDawnIcons(gx) {
     gx.pass(pW, T, { uWin: [wx, wy, W, H], uArc: [wx + 72, wy + 34 + tap, P > .6 ? P : 0], uS: 1 }, "over");
     add(wx + 36 + 48, wy + 30 + 48 + tap, 96, 0); drawP(T); }
 
-  return { progs, ok: () => progs.every(p => p.done && p.ok), clips: { bdHands, bdCursor } };
+  return { progs, ok: () => iconsIn && progs.every(p => p.done && p.ok), clips: { bdHands, bdCursor } };
 }
