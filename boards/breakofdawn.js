@@ -7,6 +7,7 @@ import { createMixer } from "../vj/mixer.js";
 import { BreakOfDawnLive } from "../vj/breakofdawn-live.js";
 import { BreakOfDawnCab } from "../vj/breakofdawn-cab.js";
 import { VideoClips } from "../vj/videoclips.js";
+import { BreakOfDawnCrystal } from "../vj/breakofdawn-crystal.js";
 import { BreakOfDawnMelt } from "../vj/breakofdawn-melt.js";
 import { BreakOfDawnSmile } from "../vj/breakofdawn-smile.js";
 import { BreakOfDawnIcons } from "../vj/breakofdawn-icons.js";
@@ -18,7 +19,7 @@ export default {
   concept: "One sunrise across the whole track: it starts asleep in black-and-white op-art and wakes, scene by scene, into dawn.",
   tech: "Canvas2D game clips at 2x on decks A/B/C, palette and pick weights keyed to the track playhead (S.tt / S.dur); GPU mixer transitions, blends, FX rack; song-aware director.",
   post: { exposure: 1, tonemap: 0, gamma: [.4545, .4545, .4545], bloom: .14, halation: 0, vignette: .22, grain: 0, ca: 0, sat: 1 },
-  create(E) { const clips = BreakOfDawnClips(), l1 = BreakOfDawnLive(E.gx), ic = BreakOfDawnIcons(E.gx), cab = BreakOfDawnCab(E.gx, clips, ic), gv = VideoClips(E.gx, FILM), sm = BreakOfDawnSmile(E.gx), mt = BreakOfDawnMelt(E.gx), src = [gv, ic, cab, sm, mt, l1], own = n => src.find(s => s.clips[n]) || l1;
+  create(E) { const clips = BreakOfDawnClips(), l1 = BreakOfDawnLive(E.gx), ic = BreakOfDawnIcons(E.gx), cab = BreakOfDawnCab(E.gx, clips, ic), gv = VideoClips(E.gx, FILM), sm = BreakOfDawnSmile(E.gx), mt = BreakOfDawnMelt(E.gx), cr = BreakOfDawnCrystal(E.gx), src = [gv, ic, cab, sm, mt, cr, l1], own = n => src.find(s => s.clips[n]) || l1;
     const lv = { progs: src.flatMap(s => s.progs), loading: cab.loading, ok: n => own(n).ok(n), clips: Object.assign({}, ...src.map(s => s.clips)) }, LV = Object.keys(lv.clips);
     const dive = () => gv.ok("bdFilmDive") ? "bdFilmDive" : "bdCabDive";   // the film when it has loaded, else the live stand-in
     /* round 1 (Clint 12/18): the square grid rebuilt sharp as bdGrid; the game nmGrid (eyes + zebra) leaves the pool */
@@ -32,8 +33,8 @@ export default {
     const set = { ...clips, gpu: lv, hot: [...clips.hot.filter(k => !/^nm(Hands|Cursor|Smile)$/.test(k) && !CUT.includes(k)), ...LV], first: "bdHands", weight: k => k === "nmGrid" ? 0 : REB[k] ? BW(REB[k]) : W[k] ?? BW(k), accents: ["#ff8a50", "#ffd870", "#a8447a", "#f3e6cf"], blends: ["screen", "lighten"],
       noMirror: ["bdClock", "bdRush", ...LV], busy: ["nmCursor", "nmGrid"], clean: LV, crisp: LV, noOverlay: LV, noFb: LV,
       transAdd: ["grid", "grid", "grid"], transMin: { grid: 2.4 },
-      noRandom: ["bdCab", "bdCabDive", "bdFilmDive"], maxPlays: { bdCab: 1, bdCabDive: 1, bdFilmDive: 1 }, noWarm: ["bdFilmDive"],
-      dropPlan: dT => near(dT, 52) ? [["bdCab", 43, 1.5]] : near(dT, 162.5) ? [[dive(), 70, 1.5]] : null,
-      dropTransFrom: { bdCab: ["fade", .3, "bdHands"], bdCabDive: ["doors", 1.4, "bdGrid"], bdFilmDive: ["doors", 1.4, "bdGrid"] } };
+      noRandom: ["bdCab", "bdCabDive", "bdFilmDive", "bdCrystal"], maxPlays: { bdCab: 1, bdCabDive: 1, bdFilmDive: 1, bdCrystal: 1 }, noWarm: ["bdFilmDive"],
+      dropPlan: dT => near(dT, 52) ? [["bdCab", 43, 1.5]] : near(dT, 132.9) ? [["bdCrystal", 64, .4]] :   /* the four breakdowns = crystal dives (12/18) */ near(dT, 162.5) ? [[dive(), 70, 1.5]] : null,
+      dropTransFrom: { bdCab: ["fade", .3, "bdHands"], bdCabDive: ["doors", 1.4, "bdGrid"], bdFilmDive: ["doors", 1.4, "bdGrid"], bdCrystal: ["fade", .25, "bdSmile"] } };
     return createMixer(E, set, { res: 2, hd: true, force: () => window.BD_SCENE }); },
 };
