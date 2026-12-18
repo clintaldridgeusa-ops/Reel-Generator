@@ -141,29 +141,6 @@ function nmSpiral(P, hy, now, b) {   /* a tunnel of hooked ribs twisting around 
   hx.strokeStyle = "#fff"; hx.lineWidth = 8; hx.beginPath(); hx.arc(cx, cy + 4, 34, .4, Math.PI - .4); hx.stroke(); hx.strokeStyle = "#000"; hx.lineWidth = 2; hx.beginPath(); hx.arc(cx, cy + 4, 38, .4, Math.PI - .4); hx.stroke();
   nmTint();
 }
-function nmBust(P, hy, now, b) {   /* an original marble bust: where the face should be, white data slabs extrude out on the hits and sink back flush */
-  hx.fillStyle = "#050506"; hx.fillRect(0, 0, HW, HH); const cx = 230, veil = hdVar % 2;
-  const mar = (x, y, r) => { const g2 = hx.createRadialGradient(x - r * .3, y - r * .4, r * .1, x, y, r * 1.2); g2.addColorStop(0, "#fbfbfd"); g2.addColorStop(.6, "#d8dade"); g2.addColorStop(1, "#8a8e96"); return g2; };
-  hx.fillStyle = mar(cx, 260, 170); hx.beginPath(); hx.ellipse(cx, 270, 200, 90, 0, 0, 7); hx.fill();   /* shoulders */
-  hx.fillStyle = mar(cx, 170, 50); hx.beginPath(); hx.moveTo(cx - 34, 140); hx.lineTo(cx + 34, 140); hx.lineTo(cx + 44, 200); hx.lineTo(cx - 44, 200); hx.fill();   /* neck */
-  hx.strokeStyle = "rgba(120,124,134,.6)"; hx.lineWidth = 2; for (let k = 0; k < 6; k++) { hx.beginPath(); hx.moveTo(cx - 190 + k * 18, 216); hx.quadraticCurveTo(cx - 120 + k * 10, 190 - k * 4, cx - 60 + k * 6, 214); hx.stroke(); }   /* drapery */
-  hx.fillStyle = mar(cx, 86, 70); hx.beginPath(); hx.ellipse(cx, 90, 58, 70, -.1, 0, 7); hx.fill();
-  if (veil) { hx.fillStyle = mar(cx - 10, 70, 100); hx.beginPath(); hx.moveTo(cx - 76, 216); hx.quadraticCurveTo(cx - 90, 20, cx, 14); hx.quadraticCurveTo(cx + 90, 20, cx + 70, 140); hx.lineTo(cx + 48, 120); hx.quadraticCurveTo(cx + 60, 40, cx, 34); hx.quadraticCurveTo(cx - 60, 40, cx - 50, 216); hx.fill(); for (let k = 0; k < 5; k++) { hx.beginPath(); hx.moveTo(cx - 70 + k * 4, 200); hx.quadraticCurveTo(cx - 74 + k * 6, 100, cx - 30 + k * 8, 30); hx.stroke(); } }
-  else { const R = rng(21); for (let k = 0; k < 22; k++) { const a = -2.9 + R() * 2.6, x = cx + Math.cos(a) * (50 + R() * 12), y = 82 + Math.sin(a) * (62 + R() * 10); hx.fillStyle = mar(x, y, 12); hx.beginPath(); hx.arc(x, y, 9 + R() * 6, 0, 7); hx.fill(); hx.strokeStyle = "rgba(110,114,124,.7)"; hx.lineWidth = 1.5; hx.beginPath(); hx.arc(x, y, 5, 0, 4.5); hx.stroke(); } }
-  const R = rng(hdVar * 3 + 1), slabs = []; for (let k = 0; k < 12; k++) slabs.push([cx - 44 + R() * 44, 44 + R() * 70, 14 + R() * 30, 14 + R() * 46, R()]);
-  const hit = clamp01(P * 1.3) * (.6 + hy * .6); slabs.sort((a, c) => a[1] - c[1]);
-  for (const [x, y, w, h, q] of slabs) { const d = (8 + q * 22) * (.8 + hit * 1.8), dx = d * .9, dy = -d * .35;
-    hx.fillStyle = "#9aa0aa"; hx.beginPath(); hx.moveTo(x + w, y); hx.lineTo(x + w + dx, y + dy); hx.lineTo(x + w + dx, y + h + dy); hx.lineTo(x + w, y + h); hx.fill();
-    hx.fillStyle = "#c8ccd4"; hx.beginPath(); hx.moveTo(x, y); hx.lineTo(x + dx, y + dy); hx.lineTo(x + w + dx, y + dy); hx.lineTo(x + w, y); hx.fill();
-    hx.fillStyle = "#f6f7fa"; hx.fillRect(x + dx, y + dy, w, h); hx.strokeStyle = "rgba(90,96,108,.5)"; hx.lineWidth = 1; hx.strokeRect(x + dx + .5, y + dy + .5, w - 1, h - 1);
-    if (q > .5) { hx.fillStyle = "#8a909a"; for (let j = 0; j < 4; j++) hx.fillRect(x + dx + 3 + j * 4, y + dy + h - 5, 2, 3); } }
-  if (!veil) { hx.fillStyle = mar(cx - 120, 60, 40); hx.beginPath(); hx.moveTo(cx - 150, 216); hx.quadraticCurveTo(cx - 170, 80, cx - 110, 30); hx.lineTo(cx - 92, 40); hx.quadraticCurveTo(cx - 140, 100, cx - 118, 216); hx.fill(); hx.beginPath(); hx.arc(cx - 100, 30, 18, 0, 7); hx.fill(); }   /* a raised arm */
-  nmTint();
-}
-
-/* the pointing-hand cursor, drawn as an original 16x16 bitmap: # = white, o = black outline */
-const NM_HAND = [".....oo.........", "....o##o........", "....o##o........", "....o##o........", "....o##ooo......", "....o##o##ooo...", ".oo.o##o##o##oo.", "o##oo##o##o##o#o", "o###o##########o", ".o#############o", "..o############o", "..o###########o.", "...o##########o.", "...o#########o..", "....o########o..", "....oooooooooo.."];
-const nmHand = [0, 1].map(gr => { const c = smallCanvas(16, 16), x = c.getContext("2d"); NM_HAND.forEach((row, y) => [...row].forEach((ch, i) => { if (ch === ".") return; x.fillStyle = ch === "o" ? "#000" : gr ? ((i + y) % 2 ? "#9a9a9a" : "#d8d8d8") : "#fff"; x.fillRect(i, y, 1, 1); })); return c; });
 function nmCursor(P, hy, now, b) {   /* pointing-hand cursors snaking down the screen, each dragging a smeared trail like a screen that forgot to redraw; a window with one giant hand tapping the beat */
   hx.fillStyle = "#000"; hx.fillRect(0, 0, HW, HH); hx.imageSmoothingEnabled = false; const S = 48, sp = 46 + hy * 40;
   for (let c2 = 0; c2 < 5; c2++) for (let j = 0; j < 2; j++) { const base = c2 * 1.3 + j * 3.1;
@@ -200,7 +177,7 @@ function bdRush(P, hy, now, b) {   /* flying low over a wire landscape toward th
 }
 
   /* ---------- end of game source ---------- */
-  return { W: HW, H: HH, scenes: { bdHorizon, bdBlinds, bdClock, bdFlock, bdStrata, bdDew, bdLimb, bdRush, nmSmile, nmGrid, nmSpiral, nmBust, nmCursor, nmHands },
+  return { W: HW, H: HH, scenes: { bdHorizon, bdBlinds, bdClock, bdFlock, bdStrata, bdDew, bdLimb, bdRush, nmSmile, nmGrid, nmSpiral, nmCursor, nmHands },
     night: BD_NIGHT, weight: BD_WEIGHT, dawn: bdT, pal: bdPal,
     hot: ["bdRush", "bdHorizon", "bdLimb", "nmHands", "nmSpiral", "nmSmile", "nmCursor"], first: "nmHands",
     bind(ctx, variant, S) { hx = ctx; hdVar = variant; lvl.beats = S.beat; lvl.bass = S.bass; lvl.hype = S.hype || 0; if (S.spec) lvl.spec = S.spec;
