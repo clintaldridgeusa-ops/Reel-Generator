@@ -5,17 +5,24 @@
 import { BreakOfDawnClips } from "../vj/breakofdawn-clips.js";
 import { createMixer } from "../vj/mixer.js";
 import { BreakOfDawnLive } from "../vj/breakofdawn-live.js";
+import { BreakOfDawnCab } from "../vj/breakofdawn-cab.js";
 
 export default {
   id: "breakofdawn", n: "A3", title: "BREAK OF DAWN", track: "Break of Dawn", energy: .55, phrase: 64, aspect: 480 / 216, scale: 1,
   concept: "One sunrise across the whole track: it starts asleep in black-and-white op-art and wakes, scene by scene, into dawn.",
   tech: "Canvas2D game clips at 2x on decks A/B/C, palette and pick weights keyed to the track playhead (S.tt / S.dur); GPU mixer transitions, blends, FX rack; song-aware director.",
   post: { exposure: 1, tonemap: 0, gamma: [.4545, .4545, .4545], bloom: .14, halation: 0, vignette: .22, grain: 0, ca: 0, sat: 1 },
-  create(E) { const clips = BreakOfDawnClips(), lv = BreakOfDawnLive(E.gx), LV = Object.keys(lv.clips);
+  create(E) { const clips = BreakOfDawnClips(), l1 = BreakOfDawnLive(E.gx), cab = BreakOfDawnCab(E.gx, clips);
+    const lv = { progs: [...l1.progs, ...cab.progs], loading: cab.loading, ok: n => cab.clips[n] ? cab.ok(n) : l1.ok(n), clips: { ...l1.clips, ...cab.clips } }, LV = Object.keys(lv.clips);
     /* round 1 (Clint 12/18): the square grid rebuilt sharp as bdGrid; the game nmGrid (eyes + zebra) leaves the pool */
-    const W = { bdGrid: 3.5 }, BW = clips.weight;
+    const W = { bdGrid: 3.5, nmCabinet: 0 }, BW = clips.weight;
+    /* round 2 (Clint 12/18): the cabinet is a 3D scene that plays ONLY twice, both scripted: the takeover into pull #1 (0:52), the folder dive into the 2:42 long pull */
+    const near = (a, b) => Math.abs(a - b) <= 1;
     const set = { ...clips, gpu: lv, hot: [...clips.hot, ...LV], weight: k => k === "nmGrid" ? 0 : W[k] ?? BW(k), accents: ["#ff8a50", "#ffd870", "#a8447a", "#f3e6cf"], blends: ["screen", "lighten"],
       noMirror: ["bdClock", "nmCabinet", "nmBust", "bdRush", ...LV], busy: ["bdRush", "nmCursor", "nmGrid"], clean: LV, crisp: LV, noOverlay: LV, noFb: LV,
-      transAdd: ["grid", "grid", "grid"], transMin: { grid: 2.4 } };
+      transAdd: ["grid", "grid", "grid"], transMin: { grid: 2.4 },
+      noRandom: ["bdCab", "bdCabDive"], maxPlays: { bdCab: 1, bdCabDive: 1 }, noWarm: [],
+      dropPlan: dT => near(dT, 52) ? [["bdCab", 43, 1.5]] : near(dT, 162.5) ? [["bdCabDive", 70, 1.5]] : null,
+      dropTransFrom: { bdCab: ["fade", .3, "nmHands"], bdCabDive: ["doors", 1.4, "bdGrid"] } };
     return createMixer(E, set, { res: 2, hd: true, force: () => window.BD_SCENE }); },
 };
