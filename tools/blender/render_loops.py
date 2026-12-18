@@ -20,6 +20,15 @@ for a in ARGV:
     if a.startswith("--res="): RES = tuple(int(x) for x in a[6:].split("x"))
     if a.startswith("--spp="): SAMPLES = int(a[6:])
 RED = (1.0, 0.035, 0.015, 1)
+# Speed modes (12/18, applied in render() so every film script gets them):
+#   --fast        ~4-6x faster Cycles: 32 spp (unless --spp) + OptiX/OIDN denoise, adaptive sampling, 6/6/4 bounces, persistent data
+#   --eevee       EEVEE instead of Cycles (non-glass shots; EEVEE fakes refraction). Needs a GPU: runs on the 3080, not headless here
+#   --hdri=FILE   a 360 studio HDRI lights + reflects the scene; the camera still sees the black studio (--hdri-show to see it)
+#   --hdri-str=X  HDRI strength (default 1)
+FAST = "--fast" in ARGV; EEVEE = "--eevee" in ARGV
+HDRI = next((a.split("=", 1)[1] for a in ARGV if a.startswith("--hdri=")), None)
+HDRI_STR = float(next((a.split("=", 1)[1] for a in ARGV if a.startswith("--hdri-str=")), 1))
+SPP_SET = any(a.startswith("--spp=") for a in ARGV)
 
 # ---------- materials ----------
 def nodes(m): m.use_nodes = True; return m.node_tree.nodes, m.node_tree.links
@@ -150,8 +159,32 @@ def camera(loc, target, lens=50):
     bpy.context.scene.camera = c; c.data.dof.use_dof = True; c.data.dof.focus_object = t; c.data.dof.aperture_fstop = 5.6; return c, t
 def frames(beats): return int(round(beats * 60 / BPM * FPS))
 def beat2(ph): return math.exp(-ph * 9) + .6 * (math.exp(-(ph - .2) * 9) if ph > .2 else 0)   # lub-dub
+def speed_modes(sc):
+    if HDRI:
+        w = sc.world; w.use_nodes = True; N, L = w.node_tree.nodes, w.node_tree.links
+        bg = N.get("Background"); env = N.new("ShaderNodeTexEnvironment"); env.image = bpy.data.images.load(HDRI)
+        hb = N.new("ShaderNodeBackground"); hb.inputs["Strength"].default_value = HDRI_STR; L.new(env.outputs["Color"], hb.inputs["Color"])
+        out = N.get("World Output")
+        if "--hdri-show" in ARGV: L.new(hb.outputs[0], out.inputs["Surface"])
+        else:   # rays from the camera see the old black background, every other ray sees the HDRI
+            lp = N.new("ShaderNodeLightPath"); mx = N.new("ShaderNodeMixShader")
+            L.new(lp.outputs["Is Camera Ray"], mx.inputs[0]); L.new(hb.outputs[0], mx.inputs[1]); L.new(bg.outputs[0], mx.inputs[2]); L.new(mx.outputs[0], out.inputs["Surface"])
+    if EEVEE:
+        sc.render.engine = "BLENDER_EEVEE"; e = sc.eevee
+        for k, v in (("taa_render_samples", 64), ("use_raytracing", True), ("use_shadows", True), ("use_gtao", True)):
+            if hasattr(e, k): setattr(e, k, v)
+        return
+    if FAST:
+        c = sc.cycles
+        if not SPP_SET: c.samples = 32
+        c.use_adaptive_sampling = True; c.adaptive_threshold = .02; c.use_denoising = True
+        try: c.denoiser = "OPTIX" if GPU else "OPENIMAGEDENOISE"
+        except Exception: pass
+        if hasattr(c, "denoising_use_gpu"): c.denoising_use_gpu = GPU
+        if c.glossy_bounces <= 12: c.max_bounces = min(c.max_bounces, 6); c.transmission_bounces = min(c.transmission_bounces, 6); c.glossy_bounces = min(c.glossy_bounces, 4); c.diffuse_bounces = min(c.diffuse_bounces, 2)   # shots that asked for more (eXit mirror stairwell, 24) keep them
+        sc.render.use_persistent_data = True
 def render(shot, n):
-    sc = bpy.context.scene; sc.frame_start, sc.frame_end = 1, n; out = os.path.join(ROOT, "renders", shot); os.makedirs(out, exist_ok=True)
+    sc = bpy.context.scene; speed_modes(sc); sc.frame_start, sc.frame_end = 1, n; out = os.path.join(ROOT, "renders", shot); os.makedirs(out, exist_ok=True)
     sc.render.filepath = os.path.join(out, "")
     only = [int(a.split("=")[1]) for a in ARGV if a.startswith("--frame=")]
     if only:

@@ -111,6 +111,7 @@ def main():
     a = ap.parse_args()
     mix = load(a.mix); dur = len(mix) / SR
     st = {k: (load(os.path.join(a.stems, k + ".wav")) if a.stems else mix) for k in ("drums", "bass", "vocals", "other")}
+    n = min([len(mix)] + [len(v) for v in st.values()]); mix = mix[:n]; st = {k: v[:n] for k, v in st.items()}; dur = n / SR   # MP3 decoder padding can make the mix longer than its stems
     name = a.name or os.path.splitext(os.path.basename(a.mix))[0]
     slug = re.sub(r"[^a-z0-9]+", "-", re.sub(r"^\d+\.\s*", "", name.lower())).strip("-")
 
