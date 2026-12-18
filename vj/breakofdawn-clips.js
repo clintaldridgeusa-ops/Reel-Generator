@@ -141,6 +141,8 @@ function nmSpiral(P, hy, now, b) {   /* a tunnel of hooked ribs twisting around 
   hx.strokeStyle = "#fff"; hx.lineWidth = 8; hx.beginPath(); hx.arc(cx, cy + 4, 34, .4, Math.PI - .4); hx.stroke(); hx.strokeStyle = "#000"; hx.lineWidth = 2; hx.beginPath(); hx.arc(cx, cy + 4, 38, .4, Math.PI - .4); hx.stroke();
   nmTint();
 }
+const NM_HAND = [".....oo.........", "....o##o........", "....o##o........", "....o##o........", "....o##ooo......", "....o##o##ooo...", ".oo.o##o##o##oo.", "o##oo##o##o##o#o", "o###o##########o", ".o#############o", "..o############o", "..o###########o.", "...o##########o.", "...o#########o..", "....o########o..", "....oooooooooo.."];
+const nmHand = [0, 1].map(gr => { const c = smallCanvas(16, 16), x = c.getContext("2d"); NM_HAND.forEach((row, y) => [...row].forEach((ch, i) => { if (ch === ".") return; x.fillStyle = ch === "o" ? "#000" : gr ? ((i + y) % 2 ? "#9a9a9a" : "#d8d8d8") : "#fff"; x.fillRect(i, y, 1, 1); })); return c; });
 function nmCursor(P, hy, now, b) {   /* pointing-hand cursors snaking down the screen, each dragging a smeared trail like a screen that forgot to redraw; a window with one giant hand tapping the beat */
   hx.fillStyle = "#000"; hx.fillRect(0, 0, HW, HH); hx.imageSmoothingEnabled = false; const S = 48, sp = 46 + hy * 40;
   for (let c2 = 0; c2 < 5; c2++) for (let j = 0; j < 2; j++) { const base = c2 * 1.3 + j * 3.1;
