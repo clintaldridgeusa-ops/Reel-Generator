@@ -22,7 +22,7 @@ export default {
     /* round 1 (Clint 12/18): the square grid rebuilt sharp as bdGrid; the game nmGrid (eyes + zebra) leaves the pool */
     const W = { bdGrid: 3.5, nmCabinet: 0, nmHands: 0, nmCursor: 0 }, BW = clips.weight;
     /* scenes 3+4 (Clint 12/18 "HD low-def"): bdHands / bdCursor replace the game nmHands / nmCursor and inherit their night weights */
-    const REB = { bdHands: "nmHands", bdCursor: "nmCursor" };
+    const REB = { bdHands: "nmHands", bdCursor: "nmCursor", bdSpiral: "nmHands" };   /* bdSpiral: his icon spiralling out, stacked (12/18) */
     /* round 2 (Clint 12/18): the cabinet is a 3D scene that plays ONLY twice, both scripted: the takeover into pull #1 (0:52), the folder dive into the 2:42 long pull */
     const near = (a, b) => Math.abs(a - b) <= 1;
     const set = { ...clips, gpu: lv, hot: [...clips.hot.filter(k => !/^nm(Hands|Cursor)$/.test(k)), ...LV], first: "bdHands", weight: k => k === "nmGrid" ? 0 : REB[k] ? BW(REB[k]) : W[k] ?? BW(k), accents: ["#ff8a50", "#ffd870", "#a8447a", "#f3e6cf"], blends: ["screen", "lighten"],
