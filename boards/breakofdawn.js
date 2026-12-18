@@ -20,13 +20,15 @@ export default {
     const lv = { progs: src.flatMap(s => s.progs), loading: cab.loading, ok: n => own(n).ok(n), clips: Object.assign({}, ...src.map(s => s.clips)) }, LV = Object.keys(lv.clips);
     const dive = () => gv.ok("bdFilmDive") ? "bdFilmDive" : "bdCabDive";   // the film when it has loaded, else the live stand-in
     /* round 1 (Clint 12/18): the square grid rebuilt sharp as bdGrid; the game nmGrid (eyes + zebra) leaves the pool */
-    const W = { bdGrid: 3.5, nmCabinet: 0, nmHands: 0, nmCursor: 0 }, BW = clips.weight;
+    /* 12/18 Clint: old dawn scenes out of rotation (retro wire landscape, blinds, orbit limb); the 2D cabinet deleted outright; bdHorizon sunrise kept */
+    const CUT = ["bdRush", "bdBlinds", "bdLimb", "nmBust"];   /* nmBust: out unless it can be rebuilt truly beautiful */
+    const W = { bdGrid: 3.5, nmHands: 0, nmCursor: 0, bdRush: 0, bdBlinds: 0, bdLimb: 0, nmBust: 0 }, BW = clips.weight;
     /* scenes 3+4 (Clint 12/18 "HD low-def"): bdHands / bdCursor replace the game nmHands / nmCursor and inherit their night weights */
     const REB = { bdHands: "nmHands", bdCursor: "nmCursor", bdSpiral: "nmHands" };   /* bdSpiral: his icon spiralling out, stacked (12/18) */
     /* round 2 (Clint 12/18): the cabinet is a 3D scene that plays ONLY twice, both scripted: the takeover into pull #1 (0:52), the folder dive into the 2:42 long pull */
     const near = (a, b) => Math.abs(a - b) <= 1;
-    const set = { ...clips, gpu: lv, hot: [...clips.hot.filter(k => !/^nm(Hands|Cursor)$/.test(k)), ...LV], first: "bdHands", weight: k => k === "nmGrid" ? 0 : REB[k] ? BW(REB[k]) : W[k] ?? BW(k), accents: ["#ff8a50", "#ffd870", "#a8447a", "#f3e6cf"], blends: ["screen", "lighten"],
-      noMirror: ["bdClock", "nmCabinet", "nmBust", "bdRush", ...LV], busy: ["bdRush", "nmCursor", "nmGrid"], clean: LV, crisp: LV, noOverlay: LV, noFb: LV,
+    const set = { ...clips, gpu: lv, hot: [...clips.hot.filter(k => !/^nm(Hands|Cursor)$/.test(k) && !CUT.includes(k)), ...LV], first: "bdHands", weight: k => k === "nmGrid" ? 0 : REB[k] ? BW(REB[k]) : W[k] ?? BW(k), accents: ["#ff8a50", "#ffd870", "#a8447a", "#f3e6cf"], blends: ["screen", "lighten"],
+      noMirror: ["bdClock", "nmBust", "bdRush", ...LV], busy: ["nmCursor", "nmGrid"], clean: LV, crisp: LV, noOverlay: LV, noFb: LV,
       transAdd: ["grid", "grid", "grid"], transMin: { grid: 2.4 },
       noRandom: ["bdCab", "bdCabDive", "bdFilmDive"], maxPlays: { bdCab: 1, bdCabDive: 1, bdFilmDive: 1 }, noWarm: ["bdFilmDive"],
       dropPlan: dT => near(dT, 52) ? [["bdCab", 43, 1.5]] : near(dT, 162.5) ? [[dive(), 70, 1.5]] : null,

@@ -131,23 +131,6 @@ function nmGrid(P, hy, now, b) {   /* eyes in hard black and white, half hidden 
     if ((hash2(c2, r, n + 7) % 1 + 1) % 1 < .25) { hx.fillStyle = "#fff"; hx.fillRect(x - 4, y - 4, 8, 8); hx.strokeRect(x - 4, y - 4, 8, 8); } }
   nmTint();
 }
-function nmCabinet(P, hy, now, b) {   /* a beige computer that is also a filing cabinet: the drawer slides open on the beat and a hand pulls out one folder */
-  hx.fillStyle = "#fff"; hx.fillRect(0, 0, HW, HH); hx.fillStyle = "#000"; for (let y = 0; y < HH; y += 2) for (let x = (y >> 1) % 2 ? 0 : 2; x < HW; x += 4) hx.fillRect(x, y, 2, 2);
-  const L = (fn) => { hx.fillStyle = "#f2f2f2"; hx.strokeStyle = "#000"; hx.lineWidth = 2; hx.lineJoin = "round"; fn(); hx.fill(); hx.stroke(); };
-  hx.save(); hx.translate(52, 24); hx.scale(.8, .8); const ph = ((lvl.beats % 8) + clamp01(1 - P)) / 8, open = bEase(clamp01(ph * 2)) * 70, X = 150, Y = 120;
-  L(() => { hx.beginPath(); hx.moveTo(X + 40, Y - 70); hx.lineTo(X + 200, Y - 70); hx.lineTo(X + 200, Y + 70); hx.lineTo(X + 160, Y + 110); hx.lineTo(X + 40, Y + 110); hx.closePath(); });   /* the cabinet behind, in perspective */
-  for (let k = 0; k < 5; k++) { hx.beginPath(); hx.moveTo(X + 150, Y - 60 + k * 4); hx.lineTo(X + 190, Y - 60 + k * 4); hx.stroke(); }
-  L(() => { hx.beginPath(); hx.rect(X + 40 - open * .6, Y - 40 + open * .3, 140, 30); });   /* the open drawer */
-  for (let k = 0; k < 14; k++) { const x = X + 50 + k * 9 - open * .6, y = Y - 52 + open * .3 - (k % 3) * 2; L(() => { hx.beginPath(); hx.rect(x, y, 8, 22); }); }
-  L(() => { hx.beginPath(); hx.rect(X - 50, Y - 4, 150, 120); }); L(() => { hx.beginPath(); hx.rect(X - 32, Y + 10, 112, 60); }); hx.fillStyle = "#000"; hx.fillRect(X - 26, Y + 16, 100, 48);
-  hx.strokeStyle = "#fff"; hx.lineWidth = 1; hx.beginPath(); for (let x = 0; x < 96; x += 2) hx.lineTo(X - 24 + x, Y + 40 + Math.sin(x * .3 + now * 6) * 10 * (lvl.spec[x % 18] || .2)); hx.stroke();
-  hx.strokeStyle = "#000"; hx.lineWidth = 2; hx.strokeRect(X + 30, Y + 94, 50, 5); hx.beginPath(); hx.arc(X - 28, Y + 96, 4, 0, 7); hx.stroke();
-  const lift = P * 18 + Math.sin(now * 2) * 3, fx = X + 70 - open * .6, fy = Y - 86 - lift;
-  L(() => { hx.beginPath(); hx.rect(fx - 40, fy, 80, 60); }); L(() => { hx.beginPath(); hx.rect(fx - 40, fy - 8, 26, 8); }); hx.beginPath(); hx.arc(fx, fy + 30, 15, 0, 7); hx.stroke(); hx.beginPath(); hx.moveTo(fx - 15, fy + 30); hx.lineTo(fx + 15, fy + 30); hx.moveTo(fx, fy + 30); hx.lineTo(fx - 8, fy + 20); hx.moveTo(fx, fy + 30); hx.lineTo(fx + 8, fy + 20); hx.stroke();   /* a Y in a circle on the folder */
-  hx.fillStyle = "#000"; hx.beginPath(); hx.moveTo(-70, -40); hx.lineTo(-20, -40); hx.lineTo(fx - 10, fy - 30); hx.lineTo(fx - 30, fy - 10); hx.lineTo(0, 30); hx.fill();
-  L(() => { hx.beginPath(); hx.ellipse(fx - 10, fy - 6, 18, 12, -.5, 0, 7); }); for (let k = 0; k < 3; k++) { hx.beginPath(); hx.moveTo(fx - 4 + k * 6, fy - 12); hx.lineTo(fx + k * 6, fy + 6); hx.stroke(); }
-  hx.restore(); nmTint();
-}
 function nmSpiral(P, hy, now, b) {   /* a tunnel of hooked ribs twisting around a smiley with stacked, extruded eyes */
   hx.fillStyle = "#fff"; hx.fillRect(0, 0, HW, HH); const cx = HW / 2, cy = HH / 2, tw = now * (.4 + b * 1.2);
   hx.lineCap = "round"; for (let r = 300; r > 64; r -= 12) { const n = Math.floor(r * .32), sk = r * .012 + tw * (r % 24 ? 1 : -1) * .3;
@@ -193,7 +176,7 @@ function nmCursor(P, hy, now, b) {   /* pointing-hand cursors snaking down the s
   if (P > .6) { hx.strokeStyle = "#fff"; hx.lineWidth = 2; for (let k = 0; k < 3; k++) { hx.beginPath(); hx.arc(wx + 36 + 36, wy + 34 + tap, 10 + k * 8 * P, -2.6, -.5); hx.stroke(); } }
   hx.imageSmoothingEnabled = true; nmTint();
 }
-const BD_NIGHT = ["nmCursor", "nmHands", "nmSmile", "nmGrid", "nmCabinet", "nmSpiral"];
+const BD_NIGHT = ["nmCursor", "nmHands", "nmSmile", "nmGrid", "nmSpiral"];
 const BD_WEIGHT = k => { const t = bdT(); return BD_NIGHT.includes(k) ? Math.max(.06, 1 - t * 1.15) : .04 + t * t * 1.6; };   /* asleep: black and white. Awake: sunrise */
 
 /* ---------- v56: Break of Dawn energy pass ---------- */
@@ -217,7 +200,7 @@ function bdRush(P, hy, now, b) {   /* flying low over a wire landscape toward th
 }
 
   /* ---------- end of game source ---------- */
-  return { W: HW, H: HH, scenes: { bdHorizon, bdBlinds, bdClock, bdFlock, bdStrata, bdDew, bdLimb, bdRush, nmSmile, nmGrid, nmCabinet, nmSpiral, nmBust, nmCursor, nmHands },
+  return { W: HW, H: HH, scenes: { bdHorizon, bdBlinds, bdClock, bdFlock, bdStrata, bdDew, bdLimb, bdRush, nmSmile, nmGrid, nmSpiral, nmBust, nmCursor, nmHands },
     night: BD_NIGHT, weight: BD_WEIGHT, dawn: bdT, pal: bdPal,
     hot: ["bdRush", "bdHorizon", "bdLimb", "nmHands", "nmSpiral", "nmSmile", "nmCursor"], first: "nmHands",
     bind(ctx, variant, S) { hx = ctx; hdVar = variant; lvl.beats = S.beat; lvl.bass = S.bass; lvl.hype = S.hype || 0; if (S.spec) lvl.spec = S.spec;
