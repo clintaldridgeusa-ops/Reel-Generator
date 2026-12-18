@@ -4,7 +4,7 @@
 //   bdHands   rings of hands orbiting, alternate rings opposite ways; every hand also spins on its own axis (alternating per ring);
 //             all solid, no fade; the big centre hand snaps a quarter turn per beat on a spring; on a pull every hand turns to point
 //             at the centre and gets sucked in. Also drawn onto the cabinet's monitor (vj/breakofdawn-cab.js).
-//   bdCursor  hands snaking down the screen leaving tracers: crisp outline echoes where the hand just was, fading out; an old-OS window
+//   bdCursor  hands snaking down the screen dragging an HD motion-blur streak (the hand itself stays hard-edged); an old-OS window
 //             slides side to side every 16 beats, its giant hand taps the kick and throws click arcs.
 import { build } from "../glsl/chunks.js";
 import { BD_PULLS } from "./breakofdawn-live.js";
@@ -13,7 +13,7 @@ const HAND = [".....oo.........", "....o##o........", "....o##o........", "....o
   "o###o##########o", ".o#############o", "..o############o", "..o###########o.", "...o##########o.", "...o#########o..", "....o########o..", "....oooooooooo.."];
 const DW = 480, DH = 216;   // design space of the game clips; fitted to the output, centred
 
-// instanced sprites: per sprite 2 texels of tD: (x, y, size, rot) (alpha, kind, -, -); kind 0 = solid hand, 1 = tracer (outline only)
+// instanced sprites: per sprite 2 texels of tD: (x, y, size, rot) (alpha, kind, -, -); kind 0 = solid hand, 1 = tracer (outline only), 2 = motion-blur sample (fill only)
 const SVS = `#version 300 es
 uniform sampler2D tD; uniform vec2 uRes; out vec2 vUv; out float vA, vK;
 void main(){ int i=gl_VertexID/6, c=gl_VertexID%6; vec2 q=vec2(c==1||c==4||c==5?1.:0., c==2||c==3||c==5?1.:0.);
@@ -27,7 +27,8 @@ void main(){ vec2 p=vUv*16.;   /* vUv.y = 0 at the top (design y runs down) */ v
   vec2 q=floor(p)+.5+clamp((fract(p)-.5)/w,-.5,.5);            // sharp bilinear: hard pixel blocks, one AA pixel at each block edge
   vec4 t=texture(tH,q/16.); float fill=t.r, line=t.g;
   if(vK<.5){ float a=max(fill,line); o=vec4(vec3(fill)*a*vA,a*vA); }                  // solid: white body, black pixel outline
-  else { float a=line*vA; o=vec4(vec3(.92,.94,1.)*a,a); } }`;                       // tracer: the outline alone, in light
+  else if(vK<1.5){ float a=line*vA; o=vec4(vec3(.92,.94,1.)*a,a); }               // tracer: the outline alone, in light
+  else { float a=max(fill,line*.6)*vA; o=vec4(vec3(.95)*a,a); } }`;               // blur sample: the body in light, no black outline
 
 // window chrome + click arcs (design-space SDF, AA at output res)
 const WIN = build(`uniform vec4 uWin; uniform vec3 uArc; uniform float uS;
@@ -73,14 +74,15 @@ export function BreakOfDawnIcons(gx) {
 
   const wst = { x: 24 };
   function bdCursor(T, d) { const S = d.S, now = d.now, hy = d.hy || 0, P = d.P || 0, beats = S.beat + (S.phase || 0);
-    gx.clear(T, [0, 0, 0, 1]); const SZ = 48, spd = 46 + hy * 40, E = 4;
+    gx.clear(T, [0, 0, 0, 1]); const SZ = 48, spd = 46 + hy * 40;
     // tracers first (oldest underneath), then the heads
     const path = (c2, j, t) => { const base = c2 * 1.3 + j * 3.1, y = ((t * spd + j * 140 + c2 * 37) % 280 + 280) % 280 - 50, x = 70 + c2 * 92 + Math.sin(y * .022 + t * .8 + base) * 34;
       const y2 = ((t + .02) * spd + j * 140 + c2 * 37) % 280 - 50, x2 = 70 + c2 * 92 + Math.sin(y2 * .022 + (t + .02) * .8 + base) * 34; return [x, y, Math.atan2(x2 - x, -(y2 - y)) * .35]; };
-    // tracers: on every beat each hand leaves its outline where it was; the stamps fade out over 4 beats (discrete, musical, no smear)
-    const spb = 60 / (S.bpm || 130), ph = beats - Math.floor(beats);
-    for (let k = E; k >= 1; k--) { const age = ph + (k - 1), a = .85 * Math.pow(Math.max(0, 1 - age / E), 1.3); if (a <= .01) continue;
-      for (let c2 = 0; c2 < 5; c2++) for (let j = 0; j < 2; j++) { const [x, y, r] = path(c2, j, now - age * spb); add(x, y, SZ, r, a, 1); } }
+    // motion blur (Clint 12/18: "I want the motion blur"): a dense run of fill-only samples along each hand's recent path, faint and
+    // fading, so it reads as one smooth streak; the hand itself stays hard-edged on top. Longer streaks with hype.
+    const NB = 30, span = .55 + .35 * hy;
+    for (let k = NB; k >= 1; k--) { const u = k / NB, a = .16 * Math.pow(1 - u, 1.6) + .02;
+      for (let c2 = 0; c2 < 5; c2++) for (let j = 0; j < 2; j++) { const [x, y, r] = path(c2, j, now - u * span); add(x, y, SZ, r, a, 2); } }
     for (let c2 = 0; c2 < 5; c2++) for (let j = 0; j < 2; j++) { const [x, y, r] = path(c2, j, now); add(x, y, SZ, r); }
     drawP(T);
     // the window slides to the other side every 16 beats (spring), the giant hand taps the kick
