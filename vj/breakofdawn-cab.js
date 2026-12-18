@@ -97,7 +97,7 @@ export function armRig(b, t0, liftH, D, bt) {
   return { S, E, H, u: aim(sub(E, S)), f: aim(sub(W, E)), hy, curl, lift: lag, tilt: (lift - lag) * -1.6, yawF: .05 * Math.sin(bt * Math.PI * .5) * lk, on: b > t0 - .2 };
 }
 
-export function BreakOfDawnCab(gx, cs) {
+export function BreakOfDawnCab(gx, cs, ic) {
   const pM = gx.program(FSB, "bdCabMesh", VS), pBG = gx.program(BG, "bdCabBG"), progs = [pM, pBG];
   let model = null; const base = new URL("../", import.meta.url).href;
   const loading = loadGLB(gx, base + "assets/3d/bdcab.glb.js").then(m => model = m).catch(e => console.warn("[REEL] 3D model bdcab", e));
@@ -117,7 +117,10 @@ export function BreakOfDawnCab(gx, cs) {
     const dt = Math.min(.05, Math.max(0, now - lastNow)); lastNow = now; kick = Math.max(kick * Math.exp(-dt * 8), P > .85 ? P : 0, S.kick ? 1 : 0);
     const dawn = S.tt != null ? Math.min(1, S.tt / (S.dur || 251)) : (dive ? .52 : .13), px = Math.max(1, T.h / 432);
     // the monitor: the live nmHands clip drawn into its own canvas
-    const g = scr.g; g.setTransform(2, 0, 0, 2, 0, 0); cs.bind(g, 1, S); g.save(); cs.scenes.nmHands(P, hy, now, d.b ?? P); g.restore(); gx.upload(scr.tex, scr.cv);
+    let tScr = scr.tex;
+    if (ic && ic.ok()) { const sh = Math.min(1080, Math.max(216, Math.round(T.h * .9))), sw = Math.round(sh * 480 / 216);   // the HD bdHands clip, rendered into the monitor's own target
+      if (!scr.T || scr.T.h !== sh) { scr.T && scr.T.dispose(); scr.T = gx.target(sw, sh, { float: false }); } ic.clips.bdHands(scr.T, d); tScr = scr.T.tex; }
+    else { const g = scr.g; g.setTransform(2, 0, 0, 2, 0, 0); cs.bind(g, 1, S); g.save(); cs.scenes.nmHands(P, hy, now, d.b ?? P); g.restore(); gx.upload(scr.tex, scr.cv); }
     gx.gl.clearDepth(1); gx.clear(T, [0, 0, 0, 1]); gx.gl.clear(gx.gl.DEPTH_BUFFER_BIT);
     const [e0, at] = track(dive ? CAM_DIVE : CAM_TAKE, b), end = dive ? 0 : win(b, 33, 41.7);
     const hh = (1 - end) * (1 - win(b, 60, 70) * (dive ? 1 : 0));   // handheld drift dies as we lock onto the screen / folder
@@ -127,7 +130,7 @@ export function BreakOfDawnCab(gx, cs) {
     if (!model) return;
     const V = M4.look(eye, at), VP = M4.mul(M4.persp(FY, asp, .05, 60), V);
     const bs = { uInk: [.05, .045, .06], uWave: [0, 0, 0, 0], uWave2: [0, 0, 0, 0], uWave2Dir: [0, 0, 1], uWaveAx: [1, 0, 0], uWaveDir: [0, 1, 0], uWaveW: [-9, -8], uCurl: 0, uCurlDir: [1, 0, 0],
-      uVP: VP, uCamP: eye, uKey: [1, .38, .55], uScrC: SCR_C, uScrS: SCR_S, uPx: px, uDawn: dawn, tScr: scr.tex, uFull: end * end, uGlow: 1.1 + .5 * P * (1 - dawn), uSlat: now * .02 };
+      uVP: VP, uCamP: eye, uKey: [1, .38, .55], uScrC: SCR_C, uScrS: SCR_S, uPx: px, uDawn: dawn, tScr, uFull: end * end, uGlow: 1.1 + .5 * P * (1 - dawn), uSlat: now * .02 };
     // drawer: slides open on a spring (overshoot), kicked a hair on each beat
     const ob = dive ? 3 : 6, u = Math.max(0, b - ob) * 60 / (S.bpm || 130), D = b < ob ? 0 : .78 * (1 - Math.exp(-u * 4) * Math.cos(u * 7)) + kick * .015;
     // the hand + arm (Clint 12/18: the first grab's "physics was off"): a spring-timed reach on an arc, a settle, a pinch on the

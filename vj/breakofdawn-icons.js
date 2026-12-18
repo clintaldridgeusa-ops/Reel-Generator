@@ -1,0 +1,93 @@
+// Break of Dawn: the pointing-hand cursor scenes rebuilt "HD low-def" (Clint 12/18): the chunky 16x16 pixel glyph kept as is,
+// drawn on the GPU at output resolution with razor edges (sharp-bilinear sampling: every pixel block anti-aliased, nothing blurred),
+// no scanlines, grain or trail smear. Own code.
+//   bdHands   rings of hands orbiting, alternate rings opposite ways; every hand also spins on its own axis (alternating per ring);
+//             all solid, no fade; the big centre hand snaps a quarter turn per beat on a spring; on a pull every hand turns to point
+//             at the centre and gets sucked in. Also drawn onto the cabinet's monitor (vj/breakofdawn-cab.js).
+//   bdCursor  hands snaking down the screen leaving tracers: crisp outline echoes where the hand just was, fading out; an old-OS window
+//             slides side to side every 16 beats, its giant hand taps the kick and throws click arcs.
+import { build } from "../glsl/chunks.js";
+import { BD_PULLS } from "./breakofdawn-live.js";
+
+const HAND = [".....oo.........", "....o##o........", "....o##o........", "....o##o........", "....o##ooo......", "....o##o##ooo...", ".oo.o##o##o##oo.", "o##oo##o##o##o#o",
+  "o###o##########o", ".o#############o", "..o############o", "..o###########o.", "...o##########o.", "...o#########o..", "....o########o..", "....oooooooooo.."];
+const DW = 480, DH = 216;   // design space of the game clips; fitted to the output, centred
+
+// instanced sprites: per sprite 2 texels of tD: (x, y, size, rot) (alpha, kind, -, -); kind 0 = solid hand, 1 = tracer (outline only)
+const SVS = `#version 300 es
+uniform sampler2D tD; uniform vec2 uRes; out vec2 vUv; out float vA, vK;
+void main(){ int i=gl_VertexID/6, c=gl_VertexID%6; vec2 q=vec2(c==1||c==4||c==5?1.:0., c==2||c==3||c==5?1.:0.);
+  vec4 a=texelFetch(tD,ivec2(i,0),0), b=texelFetch(tD,ivec2(i,1),0);
+  vec2 l=(q-.5)*a.z; float cs=cos(a.w), sn=sin(a.w); vec2 p=a.xy+vec2(l.x*cs-l.y*sn, l.x*sn+l.y*cs);   // design px, y down; rot clockwise
+  float s=min(uRes.x/${DW}.,uRes.y/${DH}.); vec2 o=(uRes-vec2(${DW}.,${DH}.)*s)*.5; vec2 px=o+p*s;
+  gl_Position=vec4(px.x/uRes.x*2.-1., 1.-px.y/uRes.y*2., 0., 1.); vUv=q; vA=b.x; vK=b.y; }`;
+const SFS = `#version 300 es
+precision highp float; uniform sampler2D tH; in vec2 vUv; in float vA, vK; out vec4 o;
+void main(){ vec2 p=vUv*16.;   /* vUv.y = 0 at the top (design y runs down) */ vec2 w=max(fwidth(p),vec2(1e-4));
+  vec2 q=floor(p)+.5+clamp((fract(p)-.5)/w,-.5,.5);            // sharp bilinear: hard pixel blocks, one AA pixel at each block edge
+  vec4 t=texture(tH,q/16.); float fill=t.r, line=t.g;
+  if(vK<.5){ float a=max(fill,line); o=vec4(vec3(fill)*a*vA,a*vA); }                  // solid: white body, black pixel outline
+  else { float a=line*vA; o=vec4(vec3(.92,.94,1.)*a,a); } }`;                       // tracer: the outline alone, in light
+
+// window chrome + click arcs (design-space SDF, AA at output res)
+const WIN = build(`uniform vec4 uWin; uniform vec3 uArc; uniform float uS;
+float box(vec2 p, vec2 a, vec2 b){ vec2 c=(a+b)*.5, h=(b-a)*.5; vec2 d=abs(p-c)-h; return length(max(d,0.))+min(max(d.x,d.y),0.); }
+void main(){ float s=min(uRes.x/${DW}.,uRes.y/${DH}.); vec2 o2=(uRes-vec2(${DW}.,${DH}.)*s)*.5; vec2 p=(vec2(gl_FragCoord.x,uRes.y-gl_FragCoord.y)-o2)/s; float aa=.7/s;
+  vec2 a=uWin.xy, b=uWin.xy+uWin.zw; float d=box(p,a,b), cov=smoothstep(aa,-aa,d);
+  float frame=smoothstep(aa,-aa,abs(d+.75)-.75);
+  float bar=smoothstep(aa,-aa,box(p,a,vec2(b.x,a.y+18.)));
+  float stripes=step(1.,mod(p.y-a.y,3.))*smoothstep(aa,-aa,box(p,a+vec2(24.,3.),vec2(b.x-24.,a.y+15.)));
+  float b1=box(p,a+vec2(6.,3.),a+vec2(18.,15.)), b2=box(p,vec2(b.x-18.,a.y+3.),vec2(b.x-6.,a.y+15.)), b3=box(p,vec2(b.x-18.,a.y+3.),vec2(b.x-11.,a.y+10.));
+  float boxes=smoothstep(aa,-aa,abs(b1)-.6)+smoothstep(aa,-aa,abs(b2)-.6)+smoothstep(aa,-aa,abs(b3)-.6);
+  float w=max(frame,bar); w*=1.-stripes; w*=1.-sat(boxes);
+  float arcs=0.; if(uArc.z>.01){ vec2 q=p-uArc.xy; float an=atan(q.y,q.x); float ok=step(-2.6,an)*step(an,-.5); for(int k=0;k<3;k++){ float r=10.+float(k)*8.*uArc.z; arcs+=ok*smoothstep(aa,-aa,abs(length(q)-r)-1.); } }
+  vec3 c=vec3(w)+vec3(sat(arcs)); float al=max(cov,sat(arcs)); o=vec4(c*al,al); }`, []);   // premultiplied, interior opaque black
+
+const sp = x => x <= 0 ? 0 : 1 - Math.exp(-5 * x) * (Math.cos(7 * x) + 5 / 7 * Math.sin(7 * x));
+const env = (tt, a, hold) => { const u = tt - a; return u < 0 ? 0 : u < .12 ? u / .12 : u < hold ? 1 - .15 * (u - .12) / hold : Math.max(0, .85 * (1 - (u - hold) / .9)); };
+
+export function BreakOfDawnIcons(gx) {
+  const gl = gx.gl, pS = gx.program(SFS, "bdSprite", SVS), pW = gx.program(WIN, "bdWin"), progs = [pS, pW], MAX = 512;
+  const mk = (w, h, ifmt, fmt, type, data, filt) => { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, ifmt, w, h, 0, fmt, type, data);
+    for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, filt], [gl.TEXTURE_MAG_FILTER, filt], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v); return t; };
+  const hb = new Uint8Array(16 * 16 * 4); HAND.forEach((row, y) => [...row].forEach((ch, x) => { const i = (y * 16 + x) * 4; hb[i] = ch === "#" ? 255 : 0; hb[i + 1] = ch === "o" ? 255 : 0; hb[i + 3] = 255; }));
+  const tH = mk(16, 16, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, hb, gl.LINEAR), buf = new Float32Array(MAX * 2 * 4), tD = mk(MAX, 2, gl.RGBA32F, gl.RGBA, gl.FLOAT, buf, gl.NEAREST);
+  let n = 0; const add = (x, y, s, r, a = 1, k = 0) => { if (n >= MAX) return; buf.set([x, y, s, r], n * 4); buf.set([a, k, 0, 0], (MAX + n) * 4); n++; };
+  // gx.draw's "alpha" blend is straight alpha; our sprites are premultiplied, so set the blend ourselves around the draw
+  const drawP = T => { if (!n) return; gl.bindTexture(gl.TEXTURE_2D, tD); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, MAX, 2, gl.RGBA, gl.FLOAT, buf);
+    const u = { tD, tH }; gx.bind(T); gl.bindVertexArray(gx.emptyVao); gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
+    pS.use({ uRes: [T.w, T.h], ...u }); gl.drawArrays(gl.TRIANGLES, 0, n * 6); gl.disable(gl.BLEND); gl.bindVertexArray(gx.vao); n = 0; };
+
+  function bdHands(T, d) { const S = d.S, now = d.now, hy = d.hy || 0, P = d.P || 0, b = d.b ?? P, beats = S.beat + (S.phase || 0), tt = S.tt ?? now;
+    gx.clear(T, [0, 0, 0, 1]);
+    let pull = 0; for (const [a, h] of BD_PULLS) pull = Math.max(pull, env(tt, a, h)); if (typeof window.BD_PULL === "number") pull = window.BD_PULL;
+    const cx = DW / 2, cy = DH / 2, spin = 1 + hy * 2.5;
+    for (let k = 5; k >= 0; k--) { const dir = k % 2 ? 1 : -1, R = (34 + k * 30) * (1 + b * .15) * (1 - .8 * pull * (1 - k * .06)), cnt = 6 + k * 5, sz = (22 + k * 4) * (1 - .5 * pull);
+      const orb = now * (.7 - k * .08) * dir * spin + (k % 2 ? beats * .05 : 0), self = -dir * now * (1.4 + k * .12) * spin;   // the next ring the other way, on its own axis too
+      for (let j = 0; j < cnt; j++) { const a = orb + j / cnt * 6.2832 - pull * 2.2 * dir * (1 - k * .1), x = cx + Math.cos(a) * R * 1.35, y = cy + Math.sin(a) * R;
+        const inward = Math.atan2(cx - x, -(cy - y)), r = self + j * .7;
+        add(x, y, sz, r + (inward - r) * Math.min(1, pull * 1.6)); } }
+    const q = Math.floor(beats) % 4, ph = beats - Math.floor(beats), turn = (q - 1 + sp(ph / .45)) * Math.PI / 2;   // the centre hand: a quarter turn per beat, spring snap
+    add(cx, cy, (64 + P * 16) * (1 - .6 * pull), turn);
+    drawP(T); }
+
+  const wst = { x: 24 };
+  function bdCursor(T, d) { const S = d.S, now = d.now, hy = d.hy || 0, P = d.P || 0, beats = S.beat + (S.phase || 0);
+    gx.clear(T, [0, 0, 0, 1]); const SZ = 48, spd = 46 + hy * 40, E = 4;
+    // tracers first (oldest underneath), then the heads
+    const path = (c2, j, t) => { const base = c2 * 1.3 + j * 3.1, y = ((t * spd + j * 140 + c2 * 37) % 280 + 280) % 280 - 50, x = 70 + c2 * 92 + Math.sin(y * .022 + t * .8 + base) * 34;
+      const y2 = ((t + .02) * spd + j * 140 + c2 * 37) % 280 - 50, x2 = 70 + c2 * 92 + Math.sin(y2 * .022 + (t + .02) * .8 + base) * 34; return [x, y, Math.atan2(x2 - x, -(y2 - y)) * .35]; };
+    // tracers: on every beat each hand leaves its outline where it was; the stamps fade out over 4 beats (discrete, musical, no smear)
+    const spb = 60 / (S.bpm || 130), ph = beats - Math.floor(beats);
+    for (let k = E; k >= 1; k--) { const age = ph + (k - 1), a = .85 * Math.pow(Math.max(0, 1 - age / E), 1.3); if (a <= .01) continue;
+      for (let c2 = 0; c2 < 5; c2++) for (let j = 0; j < 2; j++) { const [x, y, r] = path(c2, j, now - age * spb); add(x, y, SZ, r, a, 1); } }
+    for (let c2 = 0; c2 < 5; c2++) for (let j = 0; j < 2; j++) { const [x, y, r] = path(c2, j, now); add(x, y, SZ, r); }
+    drawP(T);
+    // the window slides to the other side every 16 beats (spring), the giant hand taps the kick
+    const side = Math.floor(beats / 16) % 2, tx = side ? 286 : 24, fx = side ? 24 : 286, u = sp(((beats % 16) * 60 / (S.bpm || 130)) / 1.1);
+    const wx = beats < 16 ? tx : fx + (tx - fx) * u, wy = 22, W = 170, H = 150, tap = 6 * Math.min(1, P * 1.4);
+    gx.pass(pW, T, { uWin: [wx, wy, W, H], uArc: [wx + 72, wy + 34 + tap, P > .6 ? P : 0], uS: 1 }, "over");
+    add(wx + 36 + 48, wy + 30 + 48 + tap, 96, 0); drawP(T); }
+
+  return { progs, ok: () => progs.every(p => p.done && p.ok), clips: { bdHands, bdCursor } };
+}
