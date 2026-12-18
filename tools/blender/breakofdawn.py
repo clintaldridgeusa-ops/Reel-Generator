@@ -109,11 +109,15 @@ def cabinet():
     cyl("bdc_pc_led", .025, .02, (-1.62, -1.01, .155), "led", verts=16, parent=pc, rot=(math.pi / 2, 0, 0))
     box("bdc_pc_chin", -1.8, -.15, -1.02, -.98, .24, .25, "beige2", pc)
     # the arm and hand reach in from the top left; the engine aims the arm (yaw node, then pitch/length node) and places the hand
-    sh = empty("bdc_shoulder", (-2.6, -.4, 2.3), root)
-    yaw = empty("bdc_armyaw", (-2.6, -.4, 2.3), sh)
-    arm = empty("bdc_arm", (-2.6, -.4, 2.3), yaw)
-    bpy.ops.mesh.primitive_cylinder_add(vertices=32, radius=.075, depth=1, location=(-2.1, -.4, 2.3), rotation=(0, math.pi / 2, 0)); a = active(); a.name = "bdc_sleeve"
-    finish(a, "sleeve", parent=arm); set_origin(a, (-2.6, -.4, 2.3))
+    # the arm: two bones (upper arm + forearm) the engine solves with 2-bone IK; each bone = yaw empty -> pitch empty -> mesh along +X from the origin
+    def bone(name, L, r0, r1, joint):
+        y_ = empty(f"bdc_{name}", (0, 0, 0), root); p_ = empty(f"bdc_{name}_p", (0, 0, 0), y_)
+        bpy.ops.mesh.primitive_cone_add(vertices=32, radius1=r0, radius2=r1, depth=L, location=(L / 2, 0, 0), rotation=(0, math.pi / 2, 0)); m_ = active(); m_.name = f"bdc_{name}_m"
+        finish(m_, "sleeve", smooth=True, parent=p_)
+        for e_ in m_.data.edges: pass
+        sph(f"bdc_{name}_j", joint, (0, 0, 0), "sleeve", parent=p_, seg=24)
+        return y_
+    bone("upper", 1.05, .095, .08, .1); bone("fore", .95, .078, .065, .085)
     hand = empty("bdc_hand", (0, 0, 0), root)
     sph("bdc_palm", .13, (0, 0, 0), "skin", scale=(1.1, .8, .45), parent=hand)
     for k in range(4):
