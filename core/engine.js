@@ -44,6 +44,7 @@ export class Engine {
     this.size();
     const S = this.audio.update(this.t, dt), c = this.common(S);
     if (!this.cur || !this.ready(this.cur)) return false;
+    if (S.cue && this.get(this.cur).def.cueHits) { S.kick = S.cKick; S.snare = S.cSnare; S.hat = S.cHat; S.snareP = S.cSnareP; S.hatP = S.cHatP; }   /* board opted in: stem-exact hits replace live detection */
     if (this.auto) this.director(S);
     const ctx = { t: this.t, dt, S, c, w: this.w, h: this.h, eng: this, beatsIn: S.beat - this.boardBeat0 + S.phase, loop: this.loop };
     const b = this.get(this.cur); let out = this.run(b, ctx, this.A), post = { ...b.def.post };

@@ -3,7 +3,7 @@
 // Output (AudioState): sub, bass, mid, high (0..1, auto-gained), level, kick (0/1 this frame), pulse (decays after kick),
 // beat (count), phase (0..1 within beat), bpm, hype (slow energy vs. recent max), drop (seconds since last drop), flux.
 export class AudioState {
-  constructor() { Object.assign(this, { sub: 0, bass: 0, mid: 0, high: 0, level: 0, kick: 0, pulse: 0, beat: 0, phase: 0, bpm: 120, hype: 0, drop: 99, flux: 0, t: 0, note: 0, noteP: 0, noteK: "", noteA: 0, noteIn: 99, tease: 0, snare: 0, snareP: 0, hat: 0, hatP: 0 }); this.spec = new Float32Array(18); } // spec: 18 log bands 40 Hz..14 kHz, 0..1, fast attack / slow fall
+  constructor() { Object.assign(this, { sub: 0, bass: 0, mid: 0, high: 0, level: 0, kick: 0, pulse: 0, beat: 0, phase: 0, bpm: 120, hype: 0, drop: 99, flux: 0, t: 0, note: 0, noteP: 0, noteK: "", noteA: 0, noteIn: 99, tease: 0, snare: 0, snareP: 0, hat: 0, hatP: 0, cue: 0, cKick: 0, cKickP: 0, cSnare: 0, cSnareP: 0, cHat: 0, cHatP: 0, stD: 0, stB: 0, stV: 0, stO: 0, cSect: "", cSectP: 0 }); this.spec = new Float32Array(18); } // spec: 18 log bands 40 Hz..14 kHz, 0..1, fast attack / slow fall
   uniforms() { return { uAud: [this.sub, this.bass, this.mid, this.high], uBeat: [this.beat, this.phase, this.pulse, this.hype], uDrop: this.drop }; }
 }
 
@@ -62,7 +62,19 @@ export class Analyzer {
     if (cur) { const u = tt - cur.t; S.noteK = cur.k; S.noteA = cur.a; S.noteP = Math.min(1, u / cur.d); S.note = u < cur.d ? Math.min(1, u / .06) * (.55 + .45 * S.noteP) : Math.max(0, 1 - (u - cur.d) / .35); }
     else { S.note = 0; S.noteP = 0; S.noteK = ""; S.noteA = 0; }
     S.noteIn = nn; S.tease = lt ? Math.max(0, 1 - (tt - lt.t - lt.d) / 1.2) : 0;
+    if (M.cue) this.cued(dt, tt);
     S.level = e; S.t = tt; S.track = tt; return S; }
+  // cue sheet (tools/cue/make_cues.py, Demucs stems): exact kick/snare/hat hits, stem envelopes and section labels read at the
+  // playhead. Fields are c*/st*; a board opts in to having them replace the live kick/snare/hat with def.cueHits (core/engine.js).
+  cued(dt, tt) { const S = this.S, C = this.map.cue, P = this.cp || (this.cp = { k: 0, s: 0, h: 0, t: -1 });
+    if (tt < P.t - .05 || tt - P.t > 1) { const f = a => { let i = 0; while (i < a.length && a[i] <= tt) i++; return i; }; P.k = f(C.kicks); P.s = f(C.snares); P.h = f(C.hats); }   /* seek or loop: re-find */
+    const step = (a, key) => { let n = 0; while (P[key] < a.length && a[P[key]] <= tt) { P[key]++; n++; } return n ? 1 : 0; };
+    S.cKick = step(C.kicks, "k"); S.cSnare = step(C.snares, "s"); S.cHat = step(C.hats, "h"); P.t = tt;
+    S.cKickP = S.cKick ? 1 : S.cKickP * Math.exp(-dt * 8); S.cSnareP = S.cSnare ? 1 : S.cSnareP * Math.exp(-dt * 6); S.cHatP = S.cHat ? 1 : S.cHatP * Math.exp(-dt * 14);
+    const E = C.env, x = Math.max(0, tt * E.fps), i0 = Math.min(E.d.length - 1, Math.floor(x)), i1 = Math.min(E.d.length - 1, i0 + 1), fr = x - Math.floor(x), ev = a => (a[i0] + (a[i1] - a[i0]) * fr) / 255;
+    S.stD = ev(E.d); S.stB = ev(E.b); S.stV = ev(E.v); S.stO = ev(E.o); S.cue = 1;
+    let sc = null; for (const q of C.sections) if (q.t <= tt && tt < q.e) { sc = q; break; }
+    S.cSect = sc ? sc.k : ""; S.cSectP = sc ? (tt - sc.t) / Math.max(.01, sc.e - sc.t) : 0; }
   clock(t, dt, kick) { const S = this.S; S.bpm = 60 / this.iv;
     const ph = (t - this.lastBeatT) / this.iv;
     if (kick && ph > .5) { S.beat++; this.lastBeatT = t; } else if (ph >= 1.25) { S.beat++; this.lastBeatT += this.iv; }

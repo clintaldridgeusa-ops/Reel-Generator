@@ -38,9 +38,15 @@ const startAudio = () => { if (ac && ac.state !== "running") ac.resume(); if (cu
 tap.onclick = () => { startAudio(); setTimeout(checkPlay, 400); };
 const checkPlay = () => { tap.style.display = curEl && (curEl.paused || (ac && ac.state !== "running")) ? "block" : "none"; };
 setInterval(checkPlay, 1000); addEventListener("pointerdown", startAudio);
+// cue sheets (tools/cue/make_cues.py): matched by track length (+-1.5 s), then by file name; ?cue=0 turns them off
+const findCue = async (name, dur) => { if (new URLSearchParams(location.search).get("cue") === "0") return null;
+  try { const ix = await (await fetch("cues/index.json")).json(), slug = name.toLowerCase().replace(/\.[a-z0-9]+$/, "").replace(/^\d+\.\s*/, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+    const hit = ix.find(q => Math.abs(q.dur - dur) < 1.5) || ix.find(q => q.slug === slug || slug.startsWith(q.slug));
+    return hit ? await (await fetch(`cues/${hit.slug}.json`)).json() : null; } catch (e) { return null; } };
 document.getElementById("fi").onchange = e => { const f = e.target.files[0]; if (!f) return; if (curEl) curEl.pause(); const a = new Audio(URL.createObjectURL(f)); curEl = a; a.loop = true; a.play().catch(() => checkPlay()); setTimeout(checkPlay, 600); useNode(ac => { const s = ac.createMediaElementSource(a); s.connect(ac.destination); return s; });
   // scan the whole file once: locked tempo, phrase grid, energy arc and drops for the director (live bands still come from the analyser)
-  const an = E.audio; f.arrayBuffer().then(b => new OfflineAudioContext(2, 1, 44100).decodeAudioData(b))   /* fixed 44.1 kHz so every browser scans the same samples */.then(buf => { const M = scanTrack(buf); if (E.audio === an) an.setTrack(M, a); window.REEL_TRACK = M;
+  const an = E.audio; f.arrayBuffer().then(b => new OfflineAudioContext(2, 1, 44100).decodeAudioData(b))   /* fixed 44.1 kHz so every browser scans the same samples */.then(async buf => { const M = scanTrack(buf); M.cue = await findCue(f.name, buf.duration); if (E.audio === an) an.setTrack(M, a); window.REEL_TRACK = M;
+    if (M.cue) console.log(`REEL cue sheet: ${M.cue.slug} (${M.cue.kicks.length} kicks, ${M.cue.snares.length} snares, ${M.cue.hats.length} hats, stems ${M.cue.src.stems}, sections ${M.cue.sections.length})`);
     console.log(`REEL track (scan v${SCAN_VERSION}, ${buf.sampleRate} Hz): ${M.bpm.toFixed(1)} BPM, drops at ${M.drops.map(d => d.toFixed(1)).join(", ")} s, ${M.notes.length} bass notes`); }).catch(err => console.warn("track scan failed, using live analysis", err)); };
 document.getElementById("mic").onclick = async () => { const st = await navigator.mediaDevices.getUserMedia({ audio: true }); useNode(ac => ac.createMediaStreamSource(st)); };
 document.getElementById("fs").onclick = () => document.documentElement.requestFullscreen();
