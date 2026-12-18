@@ -1,0 +1,80 @@
+# Break of Dawn (Clint 12/18) Cycles film: bd_dive, the folder dive, 70 beats at 130 BPM (2:10 -> the 2:42 long pull), one shot.
+# Same model and choreography as the live bdCabDive (vj/breakofdawn-cab.js), but with real light: a low dawn sun through window
+# blinds casts true slat shadows across the desk, the cabinet and the folder; soft bounce; shallow depth of field on the push-in.
+# The film ends with the folder cover filling the frame; the mixer's doors transition opens it on the drop.
+# Run:  blender -b -P tools/blender/bod_film.py -- --gpu      (preview here: /opt/bvenv/bin/python tools/blender/bod_film.py --preview)
+import bpy, math, os, sys
+from mathutils import Vector
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import render_loops as RL
+from render_loops import setp, bsdf, render, ob
+import breakofdawn as BD
+BD.export = lambda name: None
+RL.BPM = 130.0
+L_BEATS = 70
+
+def ease(x): x = max(0., min(1., x)); return x * x * x * (x * (x * 6 - 15) + 10)
+def win(b, a, z): return ease((b - a) / (z - a))
+def gl2b(p): return (p[0], -p[2], p[1])   # live-clip (glTF, y up) coords -> Blender (z up)
+CAM = [[0, [-.6, 2.6, 5.4], [.2, .8, -.2]], [12, [1.2, 2.3, 4.2], [.6, .9, -.2]], [22, [2.2, 2.0, 2.6], [.95, 1.2, .1]], [34, [1.9, 2.2, 3.0], [.97, 1.95, .3]],
+       [52, [1.3, 2.2, 2.4], [.97, 2.05, .33]], [64, [1.02, 2.08, 1.6], [.97, 2.05, .33]], [69.5, [.97, 2.05, 1.32], [.97, 2.05, .33]], [70, [.97, 2.05, 1.3], [.97, 2.05, .33]]]
+def track(b):
+    i = 0
+    while i < len(CAM) - 2 and b > CAM[i + 1][0]: i += 1
+    A, B = CAM[i], CAM[i + 1]; k = ease((b - A[0]) / (B[0] - A[0])); m = lambda a, c: [a[j] + (c[j] - a[j]) * k for j in range(3)]
+    return gl2b(m(A[1], B[1])), gl2b(m(A[2], B[2]))
+
+def room():
+    # back wall + a window with real blinds between the sun and the desk
+    bpy.ops.mesh.primitive_plane_add(size=1, location=(0, 3.2, 2), rotation=(math.pi / 2, 0, 0)); w = bpy.context.active_object; w.scale = (14, 8, 1)
+    m = bpy.data.materials.new("wall"); m.use_nodes = True; setp(bsdf(m), Base=(.16, .12, .15, 1), Rough=.9); w.data.materials.append(m)
+    sl = bpy.data.materials.new("slat"); sl.use_nodes = True; setp(bsdf(sl), Base=(.8, .78, .72, 1), Rough=.6)
+    for k in range(26):   # the blinds: out of shot, up and to the right; the sun shines through the gaps
+        bpy.ops.mesh.primitive_cube_add(size=1, location=(4.6, -.6, .6 + k * .19), rotation=(0, 0, -.5)); o = bpy.context.active_object; o.scale = (.03, 5., .11); o.rotation_euler[1] = .35
+        o.data.materials.append(sl); o.visible_camera = False
+    sun = bpy.data.lights.new("sun", "SUN"); sun.energy = 5.5; sun.color = (1., .62, .38); sun.angle = .012
+    so = bpy.data.objects.new("sun", sun); bpy.context.collection.objects.link(so); so.rotation_euler = (math.radians(74), 0, math.radians(62))
+    fill = bpy.data.lights.new("fill", "AREA"); fill.size = 6; fill.energy = 120; fill.color = (.55, .6, .85)
+    fo = bpy.data.objects.new("fill", fill); bpy.context.collection.objects.link(fo); fo.location = (-3, -4, 4); fo.rotation_euler = (math.radians(50), 0, math.radians(-35))
+    # the monitor: a cool glow (the live clip's hand cursors are only on screen in the first seconds; the film keeps a soft phosphor)
+    sm = bpy.data.materials.get("screen")
+    if sm:
+        N, Lk = sm.node_tree.nodes, sm.node_tree.links; b = sm.node_tree.nodes.get("Principled BSDF"); b.inputs["Emission Color"].default_value = (.55, .9, .75, 1); b.inputs["Emission Strength"].default_value = .9
+        b.inputs["Base Color"].default_value = (0, 0, 0, 1)
+
+def bd_dive():
+    BD.cabinet(); RL.studio(accent=(1., .6, .35))
+    for n in ("top", "side", "rim", "front", "pTop", "pLeft", "pRight", "pBack", "pFront", "pRim", "floor") + tuple(o.name for o in bpy.data.objects if o.name.startswith("back")):
+        if n in bpy.data.objects: bpy.data.objects.remove(bpy.data.objects[n])
+    room(); sc = bpy.context.scene; sc.world.node_tree.nodes["Background"].inputs["Color"].default_value = (.01, .008, .012, 1)
+    cam, tgt = RL.camera((0, -5, 2), (0, 0, 1), lens=26.3); cam.data.dof.aperture_fstop = 4.0   # matches the live clip (vertical fov .6 rad at 20:9)
+    dr, fol, yaw, arm, hand = ob("bdc_drawer"), ob("bdc_folder"), ob("bdc_armyaw"), ob("bdc_arm"), ob("bdc_hand")
+    ob("bdc_file4").hide_render = True
+    for o in ob("bdc_file4").children_recursive: o.hide_render = True
+    files = [ob("bdc_file%d" % k) for k in range(12) if k != 4]; f0 = {o.name: o.location.copy() for o in files}
+    fol0, sh = fol.location.copy(), Vector((-2.6, -.4, 2.3))
+    n = RL.frames(L_BEATS)
+    def fn(fr, b):
+        ph = b % 1; kick = math.exp(-ph * 8)
+        e, a = track(b); cam.location = e; tgt.location = a; cam.keyframe_insert("location", frame=fr); tgt.keyframe_insert("location", frame=fr)
+        u = max(0, b - 3) * 60 / RL.BPM; D = 0 if b < 3 else .78 * (1 - math.exp(-u * 4) * math.cos(u * 7)) + kick * .012
+        dr.location = (0, -D, 0); dr.keyframe_insert("location", frame=fr)
+        hIn, grab, lift = win(b, 14, 20), win(b, 20, 22), win(b, 22, 30)
+        liftZ = lift * .95 + math.sin(b * math.pi) * .02 * lift
+        fol.location = (fol0.x, fol0.y, fol0.z + liftZ); fol.keyframe_insert("location", frame=fr)
+        ftop = Vector((fol0.x, fol0.y - D, fol0.z + .72 + liftZ)); hover = Vector((ftop.x - .1, ftop.y - .02, ftop.z + .32 - grab * .26)); frm = Vector((-1.4, -1.4, 3.4))
+        hp = frm.lerp(hover, hIn); hand.location = hp; hand.rotation_euler = (.2 - grab * .35, 0, 0)
+        hand.keyframe_insert("location", frame=fr); hand.keyframe_insert("rotation_euler", frame=fr)
+        cuff = hp + Vector((0, .14, .05)); d = cuff - sh
+        yaw.rotation_euler = (0, 0, math.atan2(d.y, d.x)); arm.rotation_euler = (0, -math.atan2(d.z, math.hypot(d.x, d.y)), 0); arm.scale = (d.length, 1, 1)
+        yaw.keyframe_insert("rotation_euler", frame=fr); arm.keyframe_insert("rotation_euler", frame=fr); arm.keyframe_insert("scale", frame=fr)
+        for k, o in enumerate(files):   # a wave runs front to back through the files on every beat
+            q = b * math.pi - k * .55; w = max(0, math.sin(q)); p0 = f0[o.name]
+            o.location = (p0.x, p0.y, p0.z + w * w * (.02 + .04 * kick)); o.rotation_euler = (math.sin(q) * .07, 0, 0)
+            o.keyframe_insert("location", frame=fr); o.keyframe_insert("rotation_euler", frame=fr)
+    RL.key_beats(n, fn)
+    render("bd_dive", n)
+
+SHOTS = dict(bd_dive=bd_dive)
+if __name__ == "__main__":
+    for s in ([a for a in RL.ARGV if not a.startswith("--")] or list(SHOTS)): SHOTS[s]()

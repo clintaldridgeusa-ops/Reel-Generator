@@ -22,7 +22,9 @@ export function VideoClips(gx, defs, base = new URL("../", import.meta.url).href
   const tick = setInterval(() => { const now = performance.now() / 1000; for (const v of Object.values(V)) if (!v.el.paused && now - v.last > 1.5) v.el.pause(); }, 500);   // decks not on screen stop decoding
   const clip = name => (T, a) => { const v = V[name], el = v.el, d = v.d, S = a.S, wall = performance.now() / 1000, fresh = wall - v.last > .5; v.last = wall;
     if (el.paused) el.play().catch(() => {});
-    if (d.mode === "shot") { const dropped = S.drop < v.lastDrop - .5; v.lastDrop = S.drop; if (fresh || (dropped && !d.keep)) el.currentTime = 0;   /* d.keep: a shot timed to land ON the drop plays through it */ el.playbackRate = (S.bpm || d.bpm) / d.bpm; }
+    if (d.mode === "shot") { const dropped = S.drop < v.lastDrop - .5; v.lastDrop = S.drop; if (fresh || (dropped && !d.keep)) el.currentTime = 0;   /* d.keep: a shot timed to land ON the drop plays through it */ el.playbackRate = (S.bpm || d.bpm) / d.bpm;
+      if (d.endOnDrop && S.nextDrop != null && S.nextDrop * (S.bpm || d.bpm) / 60 <= d.beats + .5) { const want = Math.max(0, d.beats * 60 / d.bpm - S.nextDrop * (S.bpm || d.bpm) / d.bpm);   /* d.endOnDrop: a one-shot whose last frame IS the drop (BoD folder dive): seek-safe, locked to the time left */
+        if (Math.abs(want - el.currentTime) > .25 && !el.seeking) el.currentTime = want; } }
     else if (el.duration > 0) { const spb = 60 / d.bpm, len = d.beats * spb, want = ((S.beat + (S.phase || 0)) % d.beats) * spb;   // where the loop should be on this beat
       let drift = want - el.currentTime; if (drift > len / 2) drift -= len; if (drift < -len / 2) drift += len;
       if (Math.abs(drift) > .25) { if (!el.seeking) el.currentTime = (want + len) % len; } else el.playbackRate = Math.max(.5, Math.min(2, (S.bpm || d.bpm) / d.bpm * (1 + drift * .8))); }
