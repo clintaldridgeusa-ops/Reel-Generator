@@ -27,7 +27,7 @@ RED = (1.0, 0.035, 0.015, 1)
 #   --hdri-str=X  HDRI strength (default 1)
 FAST = "--fast" in ARGV; EEVEE = "--eevee" in ARGV
 HDRI = next((a.split("=", 1)[1] for a in ARGV if a.startswith("--hdri=")), None)
-HDRI_STR = float(next((a.split("=", 1)[1] for a in ARGV if a.startswith("--hdri-str=")), 1))
+HDRI_STR = float(next((a.split("=", 1)[1] for a in ARGV if a.startswith("--hdri-str=")), .15))   # 1.0 floods dawn shots with flat fill (3080 test 12/19)
 SPP_SET = any(a.startswith("--spp=") for a in ARGV)
 
 # ---------- materials ----------
@@ -173,6 +173,8 @@ def speed_modes(sc):
         sc.render.engine = "BLENDER_EEVEE"; e = sc.eevee
         for k, v in (("taa_render_samples", 64), ("use_raytracing", True), ("use_shadows", True), ("use_gtao", True)):
             if hasattr(e, k): setattr(e, k, v)
+        for ob in sc.objects:   # studio() hides softbox lights from glossy rays (Cycles look); EEVEE then leaves metal black (3080 test 12/19)
+            if ob.type == "LIGHT" and hasattr(ob, "visible_glossy"): ob.visible_glossy = True
         return
     if FAST:
         c = sc.cycles
