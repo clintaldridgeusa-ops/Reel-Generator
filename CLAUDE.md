@@ -68,6 +68,9 @@ core/mesh.js       own GLB reader, mat4 helpers, drawTree (pose nodes by name; w
 tools/blender/     headless Blender (pip bpy) scripts that build the characters → assets/3d/*.glb
 boards/*.js        one file per board; boards/index.js lists them
 tools/shoot.py     headless SwiftShader render rig → contact sheet
+tools/cue/         make_cues.py + run_all.py: Demucs stems → cues/<slug>.json (beats, kicks/snares/hats, stem envelopes, advisory drops); runs on Clint's PC (Desktop\G\reel-tools\cue). Player loads cues by track length; boards opt in with def.cueHits (hits gated by drum-stem strength)
+tools/ss_export.cjs supersampled offline export of a board or one clip (--clip, --raw, --ss=2, --gpu on the 3080) → mp4 for a video deck
+tools/blender/render_loops.py speed flags: --fast (32 spp + OptiX/OIDN, 6/6/4 bounces, persistent data), --eevee (non-glass shots), --hdri=FILE (lights + reflections, camera still sees the studio)
 index.html         player: board picker, auto-VJ, track/mic input, fullscreen, seamless-loop recorder
 ```
 

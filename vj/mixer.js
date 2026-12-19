@@ -203,7 +203,7 @@ export function createMixer(E, set, opt = {}) {
   let MW = CW, MH = CH; const gT = {}; const gpuTarget = k => gT[k] || (gT[k] = gx.target(MW, MH, { float: false, depth: true }));
   let pp = gx.pingpong(MW, MH, { float: false });
   let aaLvl = opt.hd ? 2 : 1, aaN = 0;   // HD clips take 2 samples while the frame budget allows it
-  const fit = (w, h) => { const sc = Math.min(1, (opt.hdMax || 1920) / w); w = Math.round(w * sc); h = Math.round(h * sc); if (!opt.hd || (w === MW && h === MH)) return; MW = w; MH = h; for (const k in gT) { gT[k].dispose(); delete gT[k]; } pp.dispose(); pp = gx.pingpong(MW, MH, { float: false }); };
+  const fit = (w, h) => { const sc = Math.min(1, (window.VJ_HDMAX || opt.hdMax || 1920) / w); w = Math.round(w * sc); h = Math.round(h * sc); if (!opt.hd || (w === MW && h === MH)) return; MW = w; MH = h; for (const k in gT) { gT[k].dispose(); delete gT[k]; } pp.dispose(); pp = gx.pingpong(MW, MH, { float: false }); };
   const clean = set.clean || [];
   const names = [...Object.keys(set.scenes), ...Object.keys(gpu.clips)], acc = (set.accents || ["#ff8a2a"]).map(h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255));
   let vj = null, rnd = Math.random, lastDrop = null, hs = 0, fxS = .3, flashAt = -9, hadDrop = false;
