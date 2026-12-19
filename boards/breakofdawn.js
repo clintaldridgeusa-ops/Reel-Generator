@@ -18,6 +18,7 @@ export default {
   id: "breakofdawn", n: "A3", title: "BREAK OF DAWN", track: "Break of Dawn", energy: .55, phrase: 64, aspect: 480 / 216, scale: 1,
   concept: "One sunrise across the whole track: it starts asleep in black-and-white op-art and wakes, scene by scene, into dawn.",
   tech: "Canvas2D game clips at 2x on decks A/B/C, palette and pick weights keyed to the track playhead (S.tt / S.dur); GPU mixer transitions, blends, FX rack; song-aware director.",
+  cueHits: true,   // stem-exact kick/snare/hat from cues/break-of-dawn.json (tools/cue) replace live detection
   post: { exposure: 1, tonemap: 0, gamma: [.4545, .4545, .4545], bloom: .14, halation: 0, vignette: .22, grain: 0, ca: 0, sat: 1 },
   create(E) { const clips = BreakOfDawnClips(), l1 = BreakOfDawnLive(E.gx), ic = BreakOfDawnIcons(E.gx), cab = BreakOfDawnCab(E.gx, clips, ic), gv = VideoClips(E.gx, FILM), sm = BreakOfDawnSmile(E.gx), mt = BreakOfDawnMelt(E.gx), cr = BreakOfDawnCrystal(E.gx), src = [gv, ic, cab, sm, mt, cr, l1], own = n => src.find(s => s.clips[n]) || l1;
     const lv = { progs: src.flatMap(s => s.progs), loading: cab.loading, ok: n => own(n).ok(n), clips: Object.assign({}, ...src.map(s => s.clips)) }, LV = Object.keys(lv.clips);
